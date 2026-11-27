@@ -17,12 +17,12 @@ dependencies = [
   "pydantic==2.14.3",
   "pydantic-settings==2.16.2",
   "pyjwt==2.15.1",
+  "httpx==0.28.1",  # the patient monitor calls the backend with it (d250)
 ]
 
 [project.optional-dependencies]
 dev = [
   "pytest==9.2.0",
-  "httpx==0.28.1",
   "ruff==0.17.5",
   "mypy==2.4.1",
 ]
