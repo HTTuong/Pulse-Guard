@@ -12,9 +12,9 @@ from sqlalchemy.orm import Session
 from pulseguard.access.actor import Actor, Role
 from pulseguard.alarms import service as alarms
 from pulseguard.clock import Clock, to_wire
-from pulseguard.devices import assignments
+from pulseguard.devices import assignments, connections
 from pulseguard.errors import CONSTRAINT_CODES, ApiError, not_found
-from pulseguard.models import Bed, BedStay, MonitoringSession, Patient
+from pulseguard.models import Bed, BedStay, Device, MonitoringSession, Patient
 from pulseguard.sessions.schemas import (
     AdmissionInput,
     PatientInput,
@@ -53,7 +53,13 @@ def latest_stay(db: Session, session_id: uuid.UUID) -> BedStay:
     return stay
 
 
-def session_out(db: Session, session: MonitoringSession) -> SessionOut:
+def _connection_fields(db: Session, device: Device, now: datetime) -> dict[str, str | None]:
+    """REQ-CON-05 at the bedside: is each device of the patient connected now, or since when not."""
+    state, since = connections.status(db, device, now)
+    return {"connection": state, "connection_since": to_wire(since) if since else None}
+
+
+def session_out(db: Session, session: MonitoringSession, now: datetime) -> SessionOut:
     stay = latest_stay(db, session.id)
     bed = db.get_one(Bed, stay.bed_id)
     patient = db.get_one(Patient, session.patient_id)
@@ -73,6 +79,7 @@ def session_out(db: Session, session: MonitoringSession) -> SessionOut:
                 "kind": device.kind,
                 "session_id": str(session.id),
                 "assigned_at": to_wire(assignment.assigned_at),
+                **_connection_fields(db, device, now),
             }
             for assignment, device in assignments.open_assignments(db, session.id)
         ],
@@ -129,7 +136,7 @@ def admit(db: Session, actor: Actor, clock: Clock, data: AdmissionInput) -> Sess
         # A parallel admission got there first; the database refused this one (R-ISO-02).
         db.rollback()
         raise conflict_from(error) from None
-    return session_out(db, session)
+    return session_out(db, session, now)
 
 
 def load_for_staff(db: Session, actor: Actor, session_id: uuid.UUID) -> MonitoringSession:
@@ -142,8 +149,8 @@ def load_for_staff(db: Session, actor: Actor, session_id: uuid.UUID) -> Monitori
     return session
 
 
-def get_session(db: Session, actor: Actor, session_id: uuid.UUID) -> SessionOut:
-    return session_out(db, load_for_staff(db, actor, session_id))
+def get_session(db: Session, actor: Actor, clock: Clock, session_id: uuid.UUID) -> SessionOut:
+    return session_out(db, load_for_staff(db, actor, session_id), clock.now())
 
 
 def discharge(db: Session, actor: Actor, clock: Clock, session_id: uuid.UUID) -> SessionOut:
@@ -167,4 +174,4 @@ def discharge(db: Session, actor: Actor, clock: Clock, session_id: uuid.UUID) ->
     assignments.unassign_all(db, session.id, ended, actor.user_id)
     alarms.resolve_on_discharge(db, session.id, ended, actor.user_id)
     db.commit()
-    return session_out(db, session)
+    return session_out(db, session, now)

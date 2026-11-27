@@ -10,6 +10,7 @@ import binascii
 import json
 import secrets
 import uuid
+from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -18,7 +19,7 @@ from sqlalchemy.orm import Session
 from pulseguard.access.actor import Actor, Role
 from pulseguard.access.credentials import hash_credential
 from pulseguard.clock import Clock, to_wire
-from pulseguard.devices import assignments
+from pulseguard.devices import assignments, connections
 from pulseguard.devices.schemas import (
     AssignmentInput,
     AssignmentOut,
@@ -30,26 +31,27 @@ from pulseguard.devices.schemas import (
     RegisteredDevice,
 )
 from pulseguard.errors import ApiError, not_found
-from pulseguard.models import Bed, Device, DeviceAssignment, DeviceConnection, MonitoringSession
+from pulseguard.models import Bed, Device, DeviceAssignment, MonitoringSession
 from pulseguard.sessions.service import conflict_from, latest_stay
 
 
-def device_out(db: Session, device: Device) -> DeviceOut:
+def device_out(db: Session, device: Device, now: datetime) -> DeviceOut:
     session_id = db.scalars(
         select(DeviceAssignment.session_id).where(
             DeviceAssignment.device_id == device.id, DeviceAssignment.unassigned_at.is_(None)
         )
     ).first()
-    connection = db.get(DeviceConnection, device.id)
+    state, since = connections.status(db, device, now)
     return DeviceOut(
         id=device.id,
         serial=device.serial,
         kind=device.kind,  # type: ignore[arg-type]
         status=device.status,  # type: ignore[arg-type]
         session_id=session_id,
-        connection=Connection(state="UNKNOWN")
-        if connection is None
-        else Connection(state=connection.state, since=to_wire(connection.since)),  # type: ignore[arg-type]
+        connection=Connection(
+            state=state,  # type: ignore[arg-type]
+            since=to_wire(since) if since else None,
+        ),
     )
 
 
@@ -70,7 +72,9 @@ def register(db: Session, actor: Actor, clock: Clock, data: DeviceInput) -> Regi
     except IntegrityError as error:
         db.rollback()
         raise conflict_from(error) from None
-    return RegisteredDevice(**device_out(db, device).model_dump(), credential=credential)
+    return RegisteredDevice(
+        **device_out(db, device, clock.now()).model_dump(), credential=credential
+    )
 
 
 def retire(db: Session, actor: Actor, clock: Clock, device_id: uuid.UUID) -> DeviceOut:
@@ -86,7 +90,7 @@ def retire(db: Session, actor: Actor, clock: Clock, device_id: uuid.UUID) -> Dev
     device.status = "RETIRED"
     device.retired_at = clock.now()
     db.commit()
-    return device_out(db, device)
+    return device_out(db, device, clock.now())
 
 
 def session_for_assignment(db: Session, actor: Actor, session_id: uuid.UUID) -> MonitoringSession:
@@ -185,6 +189,7 @@ def list_devices(
     kind: str | None,
     limit: int,
     cursor: str | None,
+    now: datetime,
 ) -> DevicePage:
     """Ordered by serial, which is unique, so a page boundary is stable while devices are added."""
     actor.require_role(Role.TECHNICIAN, Role.NURSE)
@@ -200,4 +205,4 @@ def list_devices(
     has_more = len(devices) > limit
     devices = devices[:limit]
     next_cursor = encode_cursor(devices[-1].serial, filters) if has_more else None
-    return DevicePage(items=[device_out(db, d) for d in devices], next_cursor=next_cursor)
+    return DevicePage(items=[device_out(db, d, now) for d in devices], next_cursor=next_cursor)

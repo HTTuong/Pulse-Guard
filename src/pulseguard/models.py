@@ -111,6 +111,19 @@ class DeviceConnection(Base):
     )
     since: Mapped[datetime] = mapped_column(Timestamp)
     last_seen_at: Mapped[datetime] = mapped_column(Timestamp)
+    # The monitor whose event set this row; None for a monitor's own row (migration 0005).
+    reported_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("device.id"))
+
+
+class DeviceStatusEvent(Base):
+    __tablename__ = "device_status_event"
+    monitor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("device.id"), primary_key=True)
+    event_seq: Mapped[int] = mapped_column(primary_key=True)
+    device_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("device.id"))
+    type: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str | None] = mapped_column(Text)
+    at: Mapped[datetime] = mapped_column(Timestamp)
+    received_at: Mapped[datetime] = mapped_column(Timestamp)
 
 
 PARAMETERS = ("PR", "SPO2", "RR")

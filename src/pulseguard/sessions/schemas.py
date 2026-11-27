@@ -38,4 +38,4 @@ class SessionOut(BaseModel):
     admitted_at: str
     discharged_at: str | None
     # Devices assigned now; empty once the session is closed.
-    devices: list[dict[str, str]] = []
+    devices: list[dict[str, str | None]] = []

@@ -12,20 +12,23 @@ from sqlalchemy.orm import Session
 
 from pulseguard.alarms import service as alarms
 from pulseguard.clock import Clock, to_wire
+from pulseguard.devices import connections
 from pulseguard.devices.assignments import pairings_for_monitor, session_of_device_at
-from pulseguard.errors import ApiError, forbidden
+from pulseguard.errors import forbidden
 from pulseguard.ingest.schemas import (
     BatchIn,
     BatchResult,
+    EventIn,
     ItemRef,
     PairedSensor,
     PairingsOut,
     ReadingIn,
     Refused,
+    RefusedEvent,
     UnpairedSensor,
 )
 from pulseguard.measurements import rules
-from pulseguard.models import Device, Measurement, ReadingRejection
+from pulseguard.models import Device, DeviceStatusEvent, Measurement, ReadingRejection
 
 # How far back a monitor is told about unpaired sensors: as far back as a reading may be measured.
 UNPAIRED_LOOKBACK = timedelta(hours=24)
@@ -86,14 +89,8 @@ def judge(
 def ingest(db: Session, monitor: Device, clock: Clock, batch: BatchIn) -> BatchResult:
     if batch.monitor != monitor.serial:
         raise forbidden("The batch names another monitor than the credential")
-    if batch.events:
-        raise ApiError(
-            400,
-            "VALIDATION_FAILED",
-            "Status events are not accepted yet",
-            errors=[{"field": "events", "message": "must be empty for now"}],
-        )
     now = clock.now()
+    connections.monitor_seen(db, monitor, now)
     devices: dict[str, Device | None] = {}
     outcome: dict[int, ItemRef | Refused] = {}
     kinds: dict[int, str] = {}
@@ -196,6 +193,9 @@ def ingest(db: Session, monitor: Device, clock: Clock, batch: BatchIn) -> BatchR
                     received_at=now,
                 )
             )
+    events_stored, events_duplicates, events_refused = ingest_events(
+        db, monitor, now, batch.events, devices
+    )
     db.commit()
 
     ordered = [(kinds[p], outcome[p]) for p in sorted(outcome)]
@@ -203,11 +203,111 @@ def ingest(db: Session, monitor: Device, clock: Clock, batch: BatchIn) -> BatchR
         stored=[i for k, i in ordered if k == "stored"],
         duplicates=[i for k, i in ordered if k == "duplicate"],
         refused=[i for k, i in ordered if isinstance(i, Refused)],
-        events_stored=[],
+        events_stored=events_stored,
+        events_duplicates=events_duplicates,
+        events_refused=events_refused,
     )
 
 
+def judge_event(
+    db: Session, monitor: Device, event: EventIn, now: datetime, devices: dict[str, Device | None]
+) -> rules.Refusal | tuple[Device, datetime]:
+    if event.device not in devices:
+        devices[event.device] = db.scalars(
+            select(Device).where(Device.serial == event.device)
+        ).first()
+    device = devices[event.device]
+    if device is None:
+        return rules.Refusal("UNKNOWN_DEVICE", "No device with this serial")
+    if device.status == "RETIRED":
+        return rules.Refusal("DEVICE_RETIRED", "Device is retired")
+    if device.kind == "PATIENT_MONITOR":
+        return rules.Refusal("NOT_A_SENSOR", "Status events are about sensors")
+    at = rules.parse_time(event.at)
+    if refusal := rules.check_time(at, now):
+        return refusal
+    if at is None:  # unreachable: check_time refuses it
+        raise RuntimeError("event passed the time check without a time")
+    # A LOST from the monitor that last reported the sensor is always taken: it can only make
+    # the status more careful, and a sensor that was unpaired meanwhile must not stay CONNECTED.
+    if event.type == "SENSOR_LOST" and connections.reported_by_this_monitor(
+        db, device.id, monitor.id
+    ):
+        return (device, at)
+    session_id = session_of_device_at(db, device.id, at)
+    if session_id is None:
+        return rules.Refusal("NO_SESSION", "Sensor was not assigned at that time")
+    if session_of_device_at(db, monitor.id, at) != session_id:
+        return rules.Refusal("NOT_PAIRED", "Sensor was not paired with this monitor then")
+    return (device, at)
+
+
+def ingest_events(
+    db: Session,
+    monitor: Device,
+    now: datetime,
+    events: list[EventIn],
+    devices: dict[str, Device | None],
+) -> tuple[list[int], list[int], list[RefusedEvent]]:
+    """Each event is stored, a duplicate (same event_seq, same content) or refused with a code.
+    Stored events are applied in event_seq order, which is the order the monitor saw them."""
+    stored: list[int] = []
+    duplicates: list[int] = []
+    refused: list[RefusedEvent] = []
+    seen: dict[int, tuple[str, str | None, str, datetime]] = {}
+    for event in sorted(events, key=lambda e: e.event_seq):
+        verdict = judge_event(db, monitor, event, now, devices)
+        if isinstance(verdict, rules.Refusal):
+            refused.append(
+                RefusedEvent(event_seq=event.event_seq, code=verdict.code, detail=verdict.detail)
+            )
+            continue
+        device, at = verdict
+        content = (event.type, event.reason, device.serial, at)
+        known = seen.get(event.event_seq)
+        if known is None:
+            # Insert first: of two parallel batches with this event, the second waits for the
+            # first to commit and then finds the row (R-ISO-01), instead of failing on the key.
+            inserted = db.execute(
+                insert(DeviceStatusEvent)
+                .values(
+                    monitor_id=monitor.id,
+                    event_seq=event.event_seq,
+                    device_id=device.id,
+                    type=event.type,
+                    reason=event.reason,
+                    at=at,
+                    received_at=now,
+                )
+                .on_conflict_do_nothing(index_elements=["monitor_id", "event_seq"])
+                .returning(DeviceStatusEvent.event_seq)
+            ).first()
+            if inserted is None:
+                row = db.get_one(
+                    DeviceStatusEvent, (monitor.id, event.event_seq), populate_existing=True
+                )
+                known = (row.type, row.reason, db.get_one(Device, row.device_id).serial, row.at)
+        if known is not None:
+            if known == content:
+                duplicates.append(event.event_seq)
+            else:
+                refused.append(
+                    RefusedEvent(
+                        event_seq=event.event_seq,
+                        code="EVENT_SEQ_CONFLICT",
+                        detail="Same event_seq with other content",
+                    )
+                )
+            continue
+        seen[event.event_seq] = content
+        connections.apply_event(db, device.id, monitor.id, event.type, at)
+        stored.append(event.event_seq)
+    return stored, duplicates, refused
+
+
 def pairings(db: Session, monitor: Device, clock: Clock) -> PairingsOut:
+    connections.monitor_seen(db, monitor, clock.now())  # the poll every 5 s is its heartbeat
+    db.commit()
     result = pairings_for_monitor(db, monitor.id, since=clock.now() - UNPAIRED_LOOKBACK)
     return PairingsOut(
         monitor=result.monitor_serial,

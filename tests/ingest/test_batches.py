@@ -6,6 +6,7 @@ from datetime import timedelta
 
 import pytest
 
+from pulseguard.clock import to_wire
 from tests.ingest.bed import Bed, equipped_bed, later, reading
 from tests.ward import Ward
 
@@ -228,12 +229,16 @@ def test_a_body_over_1_mb_is_413(bed: Bed, ward: Ward) -> None:
     assert response.status_code == 413
 
 
-def test_a_batch_with_status_events_is_refused_whole_for_now(bed: Bed, ward: Ward) -> None:
-    """Events arrive with technical alarms; until then they are refused, not dropped in silence."""
-    event = {"event_seq": 1, "type": "SENSOR_LOST", "device": PO, "at": "2026-11-12T18:53:00.000Z"}
+def test_a_batch_with_status_events_stores_both_its_readings_and_its_events(
+    bed: Bed, ward: Ward
+) -> None:
+    """Changed in d250 on purpose: until then a batch with any event was refused with 400, so
+    that no event was dropped in silence. Events are now handled (tests/ingest/test_events.py)."""
+    event = {"event_seq": 1, "type": "SENSOR_LOST", "device": PO, "at": to_wire(later(ward, -1))}
     response = bed.send([reading(PO, 1, later(ward, -1))], events=[event])
-    assert response.status_code == 400
-    assert stored_count(ward) == 0
+    assert response.status_code == 200, response.text
+    assert response.json()["events_stored"] == [1]
+    assert stored_count(ward) == 1
 
 
 def test_an_unreadable_reading_makes_the_batch_400(bed: Bed, ward: Ward) -> None:

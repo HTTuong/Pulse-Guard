@@ -30,12 +30,13 @@ def register(actor: ActorDep, db: DbDep, clock: ClockDep, body: DeviceInput) -> 
 def list_devices(
     actor: ActorDep,
     db: DbDep,
+    clock: ClockDep,
     status: DeviceStatus | None = None,
     kind: DeviceKind | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     cursor: str | None = None,
 ) -> DevicePage:
-    return service.list_devices(db, actor, status, kind, limit, cursor)
+    return service.list_devices(db, actor, status, kind, limit, cursor, clock.now())
 
 
 @router.post("/devices/{device_id}/retire", response_model=DeviceOut)

@@ -39,8 +39,8 @@ def admit(actor: ActorDep, db: DbDep, clock: ClockDep, body: AdmissionInput) -> 
 
 
 @router.get("/sessions/{session_id}", response_model=SessionOut)
-def get_session(actor: ActorDep, db: DbDep, session_id: uuid.UUID) -> SessionOut:
-    return service.get_session(db, actor, session_id)
+def get_session(actor: ActorDep, db: DbDep, clock: ClockDep, session_id: uuid.UUID) -> SessionOut:
+    return service.get_session(db, actor, clock, session_id)
 
 
 @router.post("/sessions/{session_id}/discharge", response_model=SessionOut)
