@@ -12,7 +12,7 @@ from typing import Any
 
 from pulseguard.clock import Clock, to_wire
 from pulseguard.measurements import rules
-from pulseguard.monitor.buffer import Entry, MemoryBuffer, StoreResult
+from pulseguard.monitor.buffer import Entry, ReadingBuffer, StoreResult
 from pulseguard.monitor.logs import log_event
 from pulseguard.monitor.pairing import PairingSource
 from pulseguard.protocol.codec import BadJson, decode_object, parse_wire_time
@@ -57,7 +57,7 @@ class Session:
         self,
         monitor: str,
         clock: Clock,
-        buffer: MemoryBuffer,
+        buffer: ReadingBuffer,
         pairing: PairingSource,
         log: logging.Logger,
     ) -> None:
@@ -72,6 +72,7 @@ class Session:
         self.version: int | None = None
         self.pairing_id: str | None = None
         self.unpaired_at: datetime | None = None  # P-10: set after UNPAIRED
+        self.signal = "OK"  # the status of the sensor's last HEARTBEAT (P-13)
         self._not_paired_said = False
 
     @property
@@ -174,6 +175,7 @@ class Session:
         if kind == "HEARTBEAT":
             if message.get("status") not in HEARTBEAT_STATUSES:
                 raise Refused("BAD_FIELD", "status must be OK or NO_SIGNAL")
+            self.signal = message["status"]
             return Reply()
         if kind == "ERROR":
             log_event(

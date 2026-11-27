@@ -554,3 +554,75 @@ def test_a_connection_leaves_a_trail_of_events_with_fields(
     closed = next(r for r in caplog.records if r.getMessage() == "connection_closed")
     assert closed.fields["reason"] == "peer_closed" and closed.fields["device"] == DEVICE  # type: ignore[attr-defined]
     json.dumps([r.fields for r in caplog.records if hasattr(r, "fields")], default=str)
+
+
+def test_a_shutdown_that_lands_while_a_connection_cleans_up_still_records_how_it_ended() -> None:
+    # Found in d250: the sensor leaves, the monitor starts cleaning up, and stop() cancels it in
+    # the middle. The cleanup awaited before it counted the close and wrote SENSOR_LOST, so a
+    # cancel at that moment lost both (10 of 10 times with a pause of 5 loop steps). Every pause
+    # from 0 to 30 steps is tried, so the test does not depend on where the gap happens to be.
+    async def once(pause: int) -> tuple[list[str], dict[str, int]]:
+        buffer = MemoryBuffer()
+        server = MonitorServer(FakeClock(NOW), StaticPairing({DEVICE: PAIRING}), buffer, FAST)
+        port = await server.start()
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        await Client(reader, writer).connect_and_pair()
+        await asyncio.sleep(0.15)  # long enough for SENSOR_BACK to be written
+        writer.close()
+        for _ in range(pause):
+            await asyncio.sleep(0)
+        await server.stop()
+        return [e.type for e in buffer.pending_events(10)], dict(server.closed)
+
+    async def go() -> None:
+        for pause in range(31):
+            types, closed = await once(pause)
+            assert types == ["SENSOR_BACK", "SENSOR_LOST"], (pause, types)
+            assert sum(closed.values()) == 1, (pause, closed)
+
+    asyncio.run(asyncio.wait_for(go(), timeout=60))
+
+
+def test_a_connection_that_ends_is_reported_lost_with_its_reason_and_last_frame_time() -> None:
+    async def go() -> None:
+        clock = FakeClock(NOW)
+        buffer = MemoryBuffer()
+        server = MonitorServer(clock, StaticPairing({DEVICE: PAIRING}), buffer, FAST)
+        port = await server.start()
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        client = Client(reader, writer)
+        await client.connect_and_pair()
+        await asyncio.sleep(0.15)
+        clock.current = NOW + timedelta(seconds=30)
+        await client.send(heartbeat())  # the last frame comes 30 s after the connection began
+        await asyncio.sleep(0.1)
+        clock.current = NOW + timedelta(seconds=45)  # time of the close itself does not count
+        writer.close()
+        await asyncio.sleep(0.2)
+        await server.stop()
+        lost = [e for e in buffer.pending_events(10) if e.type == "SENSOR_LOST"]
+        assert [(e.reason, e.at) for e in lost] == [("DISCONNECTED", NOW + timedelta(seconds=30))]
+
+    asyncio.run(asyncio.wait_for(go(), timeout=30))
+
+
+def test_a_sensor_that_is_not_paired_is_never_reported_back() -> None:
+    async def go() -> None:
+        buffer = MemoryBuffer()
+        pairing = StaticPairing({})
+        server = MonitorServer(FakeClock(NOW), pairing, buffer, FAST)
+        port = await server.start()
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        client = Client(reader, writer)
+        await client.send(hello())
+        await client.recv_type("ERROR")  # NOT_PAIRED
+        await asyncio.sleep(0.3)  # several pairing checks
+        assert buffer.pending_events(10) == []
+        pairing.pair(DEVICE, PAIRING)
+        await client.recv_type("PAIR")
+        await asyncio.sleep(0.15)
+        assert [e.type for e in buffer.pending_events(10)] == ["SENSOR_BACK"]
+        writer.close()
+        await server.stop()
+
+    asyncio.run(asyncio.wait_for(go(), timeout=30))
