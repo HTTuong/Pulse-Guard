@@ -2,7 +2,7 @@
 
 Conventions of the backend HTTP API. The endpoints and their schemas are in `openapi.yaml` (OpenAPI 3.1, draft); each operation lists the requirements it serves in `x-requirements`.
 
-Last updated: 2026-11-18. `openapi.yaml` passes `openapi-spec-validator` 0.9.0 (23 paths, 25 operations); a broken `$ref` put in on purpose was caught.
+Last updated: 2026-11-27 (d250: status events, connection status). `openapi.yaml` passes `openapi-spec-validator` 0.9.0 (26 paths, 28 operations); a broken `$ref` put in on purpose was caught in d238, and a colon left unquoted in d250.
 
 ## Base and clients
 
@@ -75,7 +75,10 @@ Errors use Problem Details (RFC 9457), content type `application/problem+json`. 
 - Values are kept with one decimal, rounded half away from zero as PostgreSQL does. Ranges and duplicates are judged on that stored value: 72.04 is stored as 72.0 and is a duplicate of 72.0; 300.05 becomes 300.1 and is out of range.
 - `NaN`, `Infinity` and `-Infinity` are read by Python's JSON parser without an error, and are refused as `OUT_OF_RANGE`.
 - At the exact moment a sensor moves, its readings belong to the new session (ranges are half open).
-- Status events carry `event_seq`, per monitor and never reused, so they are idempotent too. Until they are handled with technical alarms, a batch with any event is refused with 400 rather than storing the readings and dropping the events in silence.
+- Status events (d250) say what the monitor saw of a sensor: `SENSOR_LOST` with `reason` `DISCONNECTED` (the connection ended) or `NO_SIGNAL` (its heartbeat says the probe measures nothing), and `SENSOR_BACK`. At most 100 a batch. Each carries `event_seq`, per monitor and never reused, so a batch sent again stores nothing twice; the answer lists each in `events_stored`, `events_duplicates` or `events_refused`.
+- Checks of one event, in this order: `UNKNOWN_DEVICE`, `DEVICE_RETIRED`, `NOT_A_SENSOR`, `BAD_TIME` (same window as readings), `NO_SESSION`, `NOT_PAIRED`; the same `event_seq` with other content is `EVENT_SEQ_CONFLICT`. One exception: a `SENSOR_LOST` from the monitor that last reported the sensor is always taken, so a sensor unassigned while connected does not stay CONNECTED.
+- Changed in d250: until then a batch with any event was refused with 400, so that no event was dropped in silence. The first draft of `openapi.yaml` also had a HEARTBEAT event; it was dropped because every authenticated call to `/ingest` already shows the monitor is alive.
+- Connection status (REQ-CON-05), shown in `GET /devices` and on each device of `GET /sessions/{id}`: a monitor is CONNECTED while it calls `/ingest` (it asks for pairings every 5 s) and LOST from its last call once 15 s pass without one. A sensor follows the events of its monitor: newest event wins, an older one is kept as history only, a repeated SENSOR_BACK keeps the first time. While its monitor is LOST, a sensor counts as LOST too. Never reported is UNKNOWN.
 - `GET /ingest/pairings` tells the monitor which sensors it may accept, and when others were unpaired (P-09, P-10 in `protocol.md`). The monitor polls it every 5 s.
 
 ## Alarms
@@ -85,7 +88,7 @@ Errors use Problem Details (RFC 9457), content type `application/problem+json`. 
 - `GET /sessions/{id}/limits` returns the session's limits; admission writes the defaults.
 - Engine changes are timed by the measured time of the reading that caused them; changes made by people are timed by the server clock.
 - `GET /auth/me` returns the caller's id, role and units. Admins create users with `POST /users` and change them with `PATCH /users/{id}` (active, role, units); an admin may not deactivate or demote themselves (409 `SELF_LOCKOUT`).
-- Not built yet: changing limits (REQ-ALM-06), escalation after 120 s (REQ-ALM-07), technical alarms (REQ-ALM-05) and the list of open alarms for the central view.
+- Not built yet: changing limits (REQ-ALM-06), escalation after 120 s (REQ-ALM-07), technical alarms (REQ-ALM-05: the connection status they need exists since d250) and the list of open alarms for the central view.
 
 ## Who may call what
 

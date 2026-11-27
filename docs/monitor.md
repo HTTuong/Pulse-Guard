@@ -37,7 +37,7 @@ The nearest deadline decides how long a read may wait, so one loop serves all th
 
 ## Decisions made while writing it
 
-- ACK follows `buffer.store`. The buffer is in memory, so an ACK does not yet survive a restart; REQ-CON-03 is met when the disk buffer comes with d250. If `store` raises, nothing is acknowledged and the connection is closed (reason `internal_error`), and other connections go on.
+- ACK follows `buffer.store`, and `store` returns after a commit to a SQLite file with `synchronous=FULL` (d250), so an ACK survives a restart of the monitor (REQ-CON-03). Until d250 the buffer was in memory and a restart lost what was acknowledged; the test that pinned that limit is kept for `MemoryBuffer`, and a test of the pipeline shows the file buffer closes it. If `store` raises, nothing is acknowledged and the connection is closed (reason `internal_error`), and other connections go on.
 - A first NOT_PAIRED is sent once, not at each 5 s check (F-04).
 - ERROR is never answered with ERROR, so two monitors or sensors cannot ping-pong.
 - A conflicting `seq` is refused but the connection stays open; the sensor decides what to do (R-ORD-04).
@@ -51,7 +51,23 @@ The nearest deadline decides how long a read may wait, so one loop serves all th
 
 The monitor asks the backend every `pair_check_s` for as long as the connection lives, and says what changed: PAIR PAIRED (also when the pairing id changes), PAIR UNPAIRED with `unpaired_at` (once), ERROR NOT_PAIRED (once, if never paired). A reading measured before `unpaired_at` is still accepted; one measured at or after it is refused with NOT_PAIRED. The monitor only knows the latest state, so after pairing again it accepts a reading measured during the gap; the backend refuses it because no session covered that time (pinned by a test).
 
+## To the backend (d250)
+
+Run it against a backend, with the credential printed when the monitor was registered:
+
+    export PULSEGUARD_MONITOR_CREDENTIAL=...
+    python -m pulseguard.monitor --serial SN-PM-0001 --backend http://127.0.0.1:8000 --buffer SN-PM-0001.sqlite3
+
+| Part | File | What it does |
+|---|---|---|
+| Buffer | `monitor/buffer.py` | SQLite. Readings by sensor and seq, marked forwarded once the backend answered; kept an hour after that so a resend is still a DUPLICATE. Status events with an `event_seq` SQLite never reuses (AUTOINCREMENT) |
+| Forwarder | `monitor/backend.py` | Every second, up to 1000 readings oldest measured first and up to 100 events to `POST /ingest/batches`. An item leaves the buffer only when the answer names it. A timeout, a lost answer or a 5xx keeps everything and waits 1, 2, 4 ... 30 s; a 413 halves the batch |
+| Pairings | `monitor/backend.py` | `GET /ingest/pairings` every 5 s. This is also the monitor's heartbeat. While the backend cannot be reached, the last answer stands |
+| Status events | `monitor/server.py` | SENSOR_BACK once a sensor is paired, SENSOR_LOST with NO_SIGNAL while its heartbeat says so, SENSOR_LOST with DISCONNECTED when its connection ends, timed by its last frame |
+
+A connection's cleanup does everything that matters (cancel its tasks, write SENSOR_LOST, count the close, close the socket, log) before its first `await`. Found in d250 (F-07): `stop()` arriving during the cleanup cancelled it at that `await`.
+
 ## Not here yet
 
-- Disk buffer, forwarding to the backend, SENSOR_LOST and MONITOR_LOST: d250.
+- Technical alarms SENSOR_LOST and MONITOR_LOST (REQ-ALM-05): the backend now knows the connection status they are built on, but raises no alarm yet.
 - Two connections for the same serial are both accepted. What the monitor should do is not in the protocol yet.

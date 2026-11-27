@@ -2,7 +2,7 @@
 
 The PostgreSQL schema and the rules it enforces by itself. Since d239 the Alembic migrations in `migrations/versions/` are the source of truth. `db/schema-draft.sql` is the design they started from and is no longer updated.
 
-Last updated: 2026-11-19 (d243: migration 0004).
+Last updated: 2026-11-27 (d250: migration 0005).
 
 ## Tables
 
@@ -56,6 +56,7 @@ Time ranges are half open, `[from, to)`: a stay or assignment that ends at 10:00
 - Revision `0002` allows a bed stay that ends at the moment it starts, after F-01 in `findings.md`.
 - Revision `0003` does the same for device assignments, after F-02.
 - Revision `0004` adds `alarm_engine_state`, see Decisions.
+- Revision `0005` adds `device_status_event` (primary key monitor and `event_seq`, so a resent event is found, not stored again; a reason only on SENSOR_LOST, checked by the database) and `device_connection.reported_by`, the monitor whose event set a sensor's row (d250).
 - `tests/test_migrations.py` runs on every test run: upgrade creates exactly the 17 tables, the 31 checks of `db/schema-checks.sql` pass on the migrated database, and downgrade to base removes every table and type so that upgrade works again.
 
 ## How it was checked

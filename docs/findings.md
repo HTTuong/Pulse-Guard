@@ -105,3 +105,36 @@ Defects and surprises found while building and testing, with the evidence and wh
 - 43 deliberate breaks of the backoff, outbox, sensor client, simulator `skip` and the monitor's pairing: all 43 fail a test. 28 of them are caught by the unit tests in under a second; the 15 that need a connection (cutting it, reconnect order, silence, backoff reset, NO_SIGNAL, time moving while unpaired) are caught only by the tests with real sockets.
 - Two mutants did not run at first because my pattern did not match the file; the script reports that case, and they were rerun with the right pattern and caught.
 - Pinned: readings acknowledged by a monitor are gone after it restarts (`test_pinned_readings_acknowledged_before_a_monitor_restart_...`). Resolved by the disk buffer in d250. Pinned: after pairing again the monitor accepts a reading measured during the unpaired gap, because it only knows the latest state; the backend refuses it.
+
+## F-07: A shutdown during a connection's cleanup lost its SENSOR_LOST event and its close count
+
+- Found: 2026-11-27, d250, by the pipeline test of a monitor restart: the backend showed a sensor CONNECTED after the monitor had stopped.
+- Cause: `_cleanup` awaited the connection's background tasks before it counted the close and wrote SENSOR_LOST. When the sensor left and `stop()` came a few loop steps later, the cancel landed on that `await`, and the rest of the cleanup never ran. Reproduced with a script: 10 of 10 times with a pause of 5 loop steps, 0 of 10 with other pauses. The bug was in the d248 code; nothing showed it until d250 needed the event.
+- Fix: everything that must happen is done before the first `await`; the waits that follow only tidy up. The test tries every pause from 0 to 30 loop steps, so it does not depend on where the gap happens to be. It failed before the fix (at a pause of 4 in that run).
+- Lesson: this is the rule from the asyncio lab (d246) in a new form. "Do cleanup in finally" is not enough when the cleanup itself awaits: an `await` in a cleanup is a place where a second cancel can land.
+
+## F-08: I wrote the status events without reading the contract that already defined them
+
+- Found: 2026-11-27, d250, when updating `openapi.yaml` after the code was done.
+- `openapi.yaml` (d238) and `architecture.md` (d236) named the events SENSOR_LOST and SENSOR_BACK, with a reason DISCONNECTED or NO_SIGNAL, and at most 100 a batch. I had written SENSOR_CONNECTED and SENSOR_LOST, no reason, and a limit of 1000 shared with readings.
+- Decision: the code was brought to the contract, not the other way round, with one change to the contract and a reason for it. The HEARTBEAT event of the first draft was dropped, because every authenticated call to `/ingest` already shows the monitor is alive, and an event with a sequence number every 5 s would add about 17 000 rows a day for each monitor with no information in them.
+- A check now compares the enums of the code with those of `openapi.yaml`. The API tests planned for d255 will check every response against the spec.
+- Lesson: read the contract before writing the code that implements it. A test written from the code checks the code against itself.
+
+## Note: two tests that were wrong, not the code (d250)
+
+- A test took the backend down and counted the stored readings at once. A batch already on its way still landed, so the count was 12 and not 10. The test now waits for that batch first.
+- A test unassigned a sensor while the ward clock stood still and the simulated sensor's time ran on. Every later reading was measured after the unassignment, and the backend's NO_SESSION was the right answer. The test now moves the clock past those readings first.
+- Both were found by asking what the system should do before changing the test. In both cases the answer was "exactly what it did".
+
+## Note: what 38 mutants of the pipeline showed (d250)
+
+- 38 deliberate breaks of the connection status, event ingest, buffer, forwarder and the monitor's events. First run: 28 failed a test, 8 survived, 2 did not run because my pattern was wrong (the script refuses a pattern that is missing or appears twice). After the new tests all 38 fail a test.
+- The 8 survivors and what was added:
+  - Two events at the same instant applied out of order. The older-event rule hid it whenever the times differed; a sensor that connects and drops at once gives the same time to both.
+  - LOST "since" computed from the monitor alone. Correct only while the sensor's event is older than the monitor's last call; an event may be up to 60 s ahead.
+  - The forwarder not starting its backoff again after a success, and the monitor reporting SENSOR_BACK before a sensor was paired.
+  - The LOST event on a close losing its reason, and its time not being the last frame. The ward clock never moved in the tests, so "connect time" and "last frame" were the same instant.
+  - `event_seq` reused after the newest event row is gone. Nothing deletes events today; the test checks the promise in the code, not today's behaviour.
+  - `synchronous=OFF` instead of FULL. Only a power loss shows the difference, so the test checks the setting. This is a configuration check, and it is named as one.
+- Seen again: a frozen clock in tests hides every rule that depends on two times being different. The fix is a test that moves the clock between the two events, not a moving clock everywhere.

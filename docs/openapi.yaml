@@ -764,7 +764,16 @@ components:
         bed_id: { type: [string, "null"], format: uuid, description: null once closed }
         admitted_at: { $ref: "#/components/schemas/Instant" }
         discharged_at: { oneOf: [{ $ref: "#/components/schemas/Instant" }, { type: "null" }] }
-        devices: { type: array, items: { $ref: "#/components/schemas/Assignment" } }
+        devices: { type: array, items: { $ref: "#/components/schemas/SessionDevice" } }
+    SessionDevice:
+      description: A device assigned to the session now, with whether it is connected (REQ-CON-05, d250)
+      allOf:
+        - $ref: "#/components/schemas/Assignment"
+        - type: object
+          required: [connection, connection_since]
+          properties:
+            connection: { enum: [CONNECTED, LOST, UNKNOWN] }
+            connection_since: { oneOf: [{ $ref: "#/components/schemas/Instant" }, { type: "null" }], description: null while UNKNOWN }
     Device:
       type: object
       required: [id, serial, kind, status, connection]
@@ -778,7 +787,9 @@ components:
           type: object
           required: [state]
           properties:
-            state: { enum: [CONNECTED, LOST, UNKNOWN] }
+            state:
+              enum: [CONNECTED, LOST, UNKNOWN]
+              description: A monitor is LOST when it has not called /ingest for 15 s; a sensor follows its monitor's events, and is LOST while that monitor is
             since: { oneOf: [{ $ref: "#/components/schemas/Instant" }, { type: "null" }], description: null while UNKNOWN }
     Assignment:
       type: object
@@ -903,7 +914,7 @@ components:
               unit: { enum: ["beats/min", "%", "breaths/min"] }
               measured_at: { $ref: "#/components/schemas/Instant" }
         events:
-          description: Refused with 400 when not empty, until status events are handled with technical alarms
+          description: "What the monitor saw of its sensors (d250). HEARTBEAT was dropped from the first draft: every call to /ingest already shows the monitor is alive."
           type: array
           maxItems: 100
           items:
@@ -911,10 +922,10 @@ components:
             required: [event_seq, type, device, at]
             properties:
               event_seq: { type: integer, minimum: 1, description: Per monitor, never reused; makes events idempotent }
-              type: { enum: [SENSOR_LOST, SENSOR_BACK, HEARTBEAT] }
-              device: { type: string }
+              type: { enum: [SENSOR_LOST, SENSOR_BACK] }
+              device: { type: string, description: Serial of a sensor }
               at: { $ref: "#/components/schemas/Instant" }
-              reason: { enum: [DISCONNECTED, NO_SIGNAL, null] }
+              reason: { enum: [DISCONNECTED, NO_SIGNAL, null], description: Only for SENSOR_LOST; 400 on SENSOR_BACK }
     IngestResult:
       type: object
       required: [stored, duplicates, refused, events_stored]
@@ -932,6 +943,16 @@ components:
                   code: { enum: [NOT_PAIRED, UNKNOWN_DEVICE, DEVICE_RETIRED, WRONG_PARAMETER, OUT_OF_RANGE, BAD_UNIT, BAD_TIME, SEQ_CONFLICT, NO_SESSION] }
                   detail: { type: string }
         events_stored: { type: array, items: { type: integer } }
+        events_duplicates: { type: array, items: { type: integer }, description: Same event_seq and same content as one stored before }
+        events_refused:
+          type: array
+          items:
+            type: object
+            required: [event_seq, code, detail]
+            properties:
+              event_seq: { type: integer }
+              code: { enum: [UNKNOWN_DEVICE, DEVICE_RETIRED, NOT_A_SENSOR, BAD_TIME, NO_SESSION, NOT_PAIRED, EVENT_SEQ_CONFLICT] }
+              detail: { type: string }
     ItemRef:
       type: object
       required: [device, seq]
