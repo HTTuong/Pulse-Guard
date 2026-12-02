@@ -132,6 +132,7 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
   /units:
     get:
+      x-planned: "d253, F-09: the only way to find a bed id for admission"
       tags: [admin]
       summary: Units the caller works on (all units for an admin)
       responses:
@@ -145,6 +146,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /absolute-limits/{parameter}:
     put:
+      x-planned: "not scheduled yet: absolute limits (REQ-ALM-06)"
       tags: [admin]
       summary: Set the absolute limits of a parameter (admin)
       x-requirements: [REQ-ALM-06]
@@ -186,6 +188,7 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
   /sessions:
     get:
+      x-planned: "d256, with the central view"
       tags: [sessions]
       summary: Sessions of the caller's units
       x-requirements: [REQ-ACC-02, REQ-SES-05]
@@ -263,6 +266,7 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
   /sessions/{session_id}/move:
     post:
+      x-planned: "d257, move between beds (REQ-SES-04)"
       tags: [sessions]
       summary: Move the patient to another free bed (nurse)
       x-requirements: [REQ-SES-04]
@@ -345,6 +349,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
   /sessions/{session_id}/limits/{parameter}:
     put:
+      x-planned: "not scheduled yet: limits per session (REQ-ALM-06)"
       tags: [alarms]
       summary: Change the limits of one parameter, within the absolute limits (nurse or physician)
       x-requirements: [REQ-ALM-06]
@@ -435,6 +440,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
   /overview:
     get:
+      x-planned: "d256, central view (REQ-VIEW-01, REQ-VIEW-02)"
       tags: [measurements]
       summary: Central view, open sessions of the caller's units with latest values and open alarms
       x-requirements: [REQ-VIEW-01, REQ-VIEW-02, REQ-CON-05]
@@ -513,6 +519,7 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
   /alarms:
     get:
+      x-planned: "d256, with the central view (REQ-VIEW-02)"
       tags: [alarms]
       summary: Open alarms of the caller's units, highest priority first, then oldest first
       x-requirements: [REQ-VIEW-02, REQ-ALM-08]

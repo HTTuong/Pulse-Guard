@@ -118,7 +118,7 @@ Defects and surprises found while building and testing, with the evidence and wh
 - Found: 2026-11-27, d250, when updating `openapi.yaml` after the code was done.
 - `openapi.yaml` (d238) and `architecture.md` (d236) named the events SENSOR_LOST and SENSOR_BACK, with a reason DISCONNECTED or NO_SIGNAL, and at most 100 a batch. I had written SENSOR_CONNECTED and SENSOR_LOST, no reason, and a limit of 1000 shared with readings.
 - Decision: the code was brought to the contract, not the other way round, with one change to the contract and a reason for it. The HEARTBEAT event of the first draft was dropped, because every authenticated call to `/ingest` already shows the monitor is alive, and an event with a sequence number every 5 s would add about 17 000 rows a day for each monitor with no information in them.
-- A check now compares the enums of the code with those of `openapi.yaml`. The API tests planned for d255 will check every response against the spec.
+- ~~A check now compares the enums of the code with those of `openapi.yaml`.~~ Correction in d252: no such check existed. The sentence described a check I meant to write and did not. It exists since d252 (`tests/test_openapi_contract.py`), and it failed against a code enum with one value added. The API tests planned for d255 will check every response against the spec.
 - Lesson: read the contract before writing the code that implements it. A test written from the code checks the code against itself.
 
 ## Note: two tests that were wrong, not the code (d250)
@@ -146,7 +146,7 @@ Defects and surprises found while building and testing, with the evidence and wh
 - Result: no route returns bed ids. `GET /units` ("units with their beds") and `GET /overview` are in `openapi.yaml` and answer 404. Comparing `openapi.yaml` with the running app's routes: 7 operations are specified and not implemented (`GET /units`, `GET /overview`, `GET /sessions`, `GET /alarms`, `POST /sessions/{id}/move`, `PUT /sessions/{id}/limits/{parameter}`, `PUT /absolute-limits/{parameter}`), and none is marked as planned.
 - Severity: High for use (admission impossible without database access), none for safety.
 - Why the tests missed it: they admit with bed ids seeded by SQL (`tests/ward.py`), so they never needed the route a user needs.
-- Status: open. Next: mark planned operations in `openapi.yaml`, and a test that every operation in the spec is either served or marked planned (d252). `GET /units` is the smallest fix that unblocks admission.
+- Status: open for the user; the spec part done in d252. The seven operations carry `x-planned` with the lesson or the reason, and `tests/test_openapi_contract.py` fails for an operation that is neither served nor marked (it failed on these seven first). `GET /units` comes in d253.
 
 ## F-10: A restarted simulator reuses `seq`, and every reading is refused without anyone on the ward seeing it
 
