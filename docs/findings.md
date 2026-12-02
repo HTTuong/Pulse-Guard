@@ -138,3 +138,34 @@ Defects and surprises found while building and testing, with the evidence and wh
   - `event_seq` reused after the newest event row is gone. Nothing deletes events today; the test checks the promise in the code, not today's behaviour.
   - `synchronous=OFF` instead of FULL. Only a power loss shows the difference, so the test checks the setting. This is a configuration check, and it is named as one.
 - Seen again: a frozen clock in tests hides every rule that depends on two times being different. The fix is a test that moves the clock between the two events, not a moving clock everywhere.
+
+## F-09: The API gives no way to find a bed, so a nurse cannot admit a patient
+
+- Found: 2026-12-02, d251, manual system test, step 3 (`docs/system-test/d251-manual-session.md`).
+- Steps: a fresh system with unit W1 and 12 beds made by the CLI. As a nurse, try to admit a patient: `POST /sessions` needs a `bed_id`.
+- Result: no route returns bed ids. `GET /units` ("units with their beds") and `GET /overview` are in `openapi.yaml` and answer 404. Comparing `openapi.yaml` with the running app's routes: 7 operations are specified and not implemented (`GET /units`, `GET /overview`, `GET /sessions`, `GET /alarms`, `POST /sessions/{id}/move`, `PUT /sessions/{id}/limits/{parameter}`, `PUT /absolute-limits/{parameter}`), and none is marked as planned.
+- Severity: High for use (admission impossible without database access), none for safety.
+- Why the tests missed it: they admit with bed ids seeded by SQL (`tests/ward.py`), so they never needed the route a user needs.
+- Status: open. Next: mark planned operations in `openapi.yaml`, and a test that every operation in the spec is either served or marked planned (d252). `GET /units` is the smallest fix that unblocks admission.
+
+## F-10: A restarted simulator reuses `seq`, and every reading is refused without anyone on the ward seeing it
+
+- Found: 2026-12-02, d251, step 9.
+- Steps: run `python -m pulseguard.simulator --connect ... --device SN-PO-0001` until it ends, then start it again with the same serial.
+- Result: the new process numbers from 1 again. The monitor already holds `seq` 1 to 180 of that sensor with other content, so all 120 readings got `SEQ_CONFLICT` and none was stored. Meanwhile the device was shown CONNECTED, no new value came in, and no alarm was raised.
+- Two parts:
+  - The simulator breaks P-14 ("never reused, not after the sensor restarts, so the sensor stores its last `seq`"): it keeps `seq` in memory only. A defect in a test tool, but it blocks any test that restarts a sensor.
+  - The monitor's refusal is right (R-ORD-04: refused instead of thrown away as duplicates), but it is visible only in the monitor's log. For a nurse this is R-STALE-01: a patient who looks monitored while nothing is stored.
+- Severity: Medium for the simulator. For the product the risk is R-STALE-01 (Critical), which REQ-ALM-05 is meant to catch. When it is built, "sends nothing for 15 s" must mean "nothing stored", not "no frames": here frames kept arriving.
+- Status: open. The simulator gets a state file for its last `seq` (d252).
+
+## F-11: A sensor away at discharge loses its last readings of the stay
+
+- Found: 2026-12-02, d251, step 13; the code was read first, then the run showed it.
+- Steps: admit a patient with a monitor and a pulse oximeter. While the sensor measures, kill the monitor. Discharge the patient. Start the monitor again. The sensor reconnects with the readings it measured between the kill and the discharge.
+- Result: the monitor answers `NOT_PAIRED` and the sensor never sends them. Stored: 20:16:17.7 to 20:16:27.7 only; the readings measured from 20:16:28 to the discharge at 20:16:39.7 were never stored.
+- Cause: discharge also ends the monitor's own assignment. `pairings_for_monitor` then finds no session for the monitor and returns no `unpaired` entries, so the monitor cannot tell "unpaired at 20:16:39.7" from "never paired". Unassigning one sensor while the session stays open works, because the monitor is still in the session and the backend reports `unpaired_at`.
+- Requirement broken: prd.md, closed sessions: a reading measured before the discharge but arriving later is kept in the closed session's history (REQ-CON-03).
+- Severity: Medium. The end of a stay is lost, and with it possibly the values just before a patient left or was moved, which is when a record is most needed.
+- Why the tests missed it: the pairing tests unassign a sensor from an open session; none discharges while a sensor is away.
+- Status: open. Fix idea: the pairings answer for a monitor includes sensors of sessions the monitor itself was in within the lookback, with their `unpaired_at`. Not changed in d251: a manual session reports; the fix gets a failing test first.
