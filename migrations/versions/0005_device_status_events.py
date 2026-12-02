@@ -1,9 +1,9 @@
 """Status events from patient monitors, and who last reported a sensor's connection.
 
 A monitor reports when a sensor is lost (the connection ended, or the probe has no signal) and
-when it is back (d250; the names are those of architecture.md and openapi.yaml). Each event carries an
-`event_seq` that the monitor never reuses, so a batch sent again stores nothing twice. The
-event is kept, and the sensor's row in device_connection follows the newest event.
+when it is back (d250; the names are those of architecture.md and openapi.yaml). Each event
+carries an `event_seq` that the monitor never reuses, so a batch sent again stores nothing
+twice. The event is kept, and the sensor's row in device_connection follows the newest event.
 
 Revision: 0005
 Previous: 0004
