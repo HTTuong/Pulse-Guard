@@ -157,7 +157,7 @@ Defects and surprises found while building and testing, with the evidence and wh
   - The simulator breaks P-14 ("never reused, not after the sensor restarts, so the sensor stores its last `seq`"): it keeps `seq` in memory only. A defect in a test tool, but it blocks any test that restarts a sensor.
   - The monitor's refusal is right (R-ORD-04: refused instead of thrown away as duplicates), but it is visible only in the monitor's log. For a nurse this is R-STALE-01: a patient who looks monitored while nothing is stored.
 - Severity: Medium for the simulator. For the product the risk is R-STALE-01 (Critical), which REQ-ALM-05 is meant to catch. When it is built, "sends nothing for 15 s" must mean "nothing stored", not "no frames": here frames kept arriving.
-- Status: open. The simulator gets a state file for its last `seq` (d252).
+- Status: simulator part fixed in d252: `--state FILE` keeps the last `seq` on disk before a reading can be sent (`simulator/seqstore.py`). The test of a restart with the store failed with the save removed. The ward-visibility part stays open until REQ-ALM-05.
 
 ## F-11: A sensor away at discharge loses its last readings of the stay
 

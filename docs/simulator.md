@@ -48,6 +48,7 @@ A scenario is data (keyframes and no-signal intervals), so a new one is a new en
 | P-15, P-16 | `outbox.py` | Keeps every reading until ACK or ERROR; sends again after 3 s; at most 50 waiting |
 | P-17 | `outbox.py` | Holds at most 1200 readings and drops the oldest, counting the drops |
 | P-19 | `backoff.py` | 1, 2, 4, 8, 16, then 30 s, each plus or minus 10 % from a seeded generator |
+| P-14 | `seqstore.py` | With `--state FILE`, the last `seq` is on disk before a reading can be sent, so a restart goes on from it (d252, F-10). Without `--state` every run is a new sensor that starts at 1, and a monitor that already has that serial refuses it with SEQ_CONFLICT |
 | P-20 | `outbox.py`, `sensor.py` | After a lost connection every unanswered reading goes again, oldest first, before new ones |
 | P-09, P-10 | `sensor.py` | Sends nothing before PAIRED; on UNPAIRED stops measuring and drops readings measured since |
 | P-13 | `sensor.py` | Heartbeat every 5 s, with NO_SIGNAL while the probe is off |

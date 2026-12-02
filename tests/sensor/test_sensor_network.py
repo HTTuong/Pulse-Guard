@@ -19,6 +19,7 @@ from pulseguard.simulator.backoff import Backoff
 from pulseguard.simulator.generator import SensorSimulator
 from pulseguard.simulator.scenarios import Keyframe, Scenario, scenario_named
 from pulseguard.simulator.sensor import SensorClient, SensorConfig
+from pulseguard.simulator.seqstore import SeqStore
 from tests.conftest import FakeClock
 from tests.monitor.helpers import DEVICE, NOW, PAIRING
 from tests.sensor.faultproxy import FaultProxy
@@ -57,12 +58,13 @@ def make_sensor(
     config: SensorConfig = SENSOR,
     scenario: Scenario | None = None,
     seed: int = 1,
+    first_seq: int = 1,
     **kwargs: Any,
 ) -> SensorClient:
     # One simulated 20 ms per tick, so measured_at stays near the monitor's fixed clock.
     sim = SensorSimulator(
         DEVICE, "PULSE_OXIMETER", scenario or scenario_named("normal"), seed, NOW,
-        interval=timedelta(milliseconds=20),
+        interval=timedelta(milliseconds=20), first_seq=first_seq,
     )  # fmt: skip
     return SensorClient("127.0.0.1", port, sim, CLOCK, seed, config, ticks, **kwargs)
 
@@ -468,6 +470,53 @@ def test_a_sensor_with_almost_nothing_to_send_still_connects_and_finishes(ticks:
             async with running(make_sensor(port, ticks=ticks)) as sensor:
                 await sensor.wait_drained(10)
             assert len(stored(server)) == ticks * 2
+        finally:
+            await server.stop()
+
+    go(test)
+
+
+# ---- a sensor that restarts (F-10, P-14) ---------------------------------------------------
+
+
+def test_a_restarted_sensor_continues_its_seq_from_its_store_and_nothing_is_refused(
+    tmp_path: Any,
+) -> None:
+    """F-10: the simulator kept seq in memory, so after a restart every reading was SEQ_CONFLICT.
+
+    The second run starts later in time, as a real restart would: same seq with other content is a
+    conflict, so only a continued seq makes its readings new.
+    """
+
+    async def test() -> None:
+        server, port = await serve()
+        try:
+            for run in range(2):
+                store = SeqStore(tmp_path / "sensor.json", DEVICE)
+                sensor = make_sensor(port, ticks=50, seed=run + 1, first_seq=store.last_seq() + 1,
+                                     seq_store=store)  # fmt: skip
+                async with running(sensor):
+                    await sensor.wait_drained(20)
+                assert sensor.refused == [] and dict(sensor.answers) == {"STORED": 100}
+            assert stored(server) == list(range(1, 201))
+            assert server.buffer.conflicts == 0
+        finally:
+            await server.stop()
+
+    go(test)
+
+
+def test_without_its_store_a_restarted_sensor_is_refused_as_a_seq_conflict() -> None:
+    """What F-10 looked like on the ward: the monitor is right to refuse (R-ORD-04)."""
+
+    async def test() -> None:
+        server, port = await serve()
+        try:
+            for run in range(2):
+                async with running(make_sensor(port, ticks=10, seed=run + 1)) as sensor:
+                    await sensor.wait_drained(20)
+            assert sensor.answers["STORED"] == 0
+            assert {code for _, code in sensor.refused} == {"SEQ_CONFLICT"}
         finally:
             await server.stop()
 

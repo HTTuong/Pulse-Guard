@@ -14,16 +14,22 @@ from pulseguard.simulator import wire
 from pulseguard.simulator.generator import SensorSimulator
 from pulseguard.simulator.scenarios import SCENARIOS, scenario_named
 from pulseguard.simulator.sensor import SensorClient
+from pulseguard.simulator.seqstore import SeqStore
 
 
 async def send_to_monitor(args: argparse.Namespace) -> None:
     """Real time, one measurement per second from now; reconnects when the monitor goes away."""
     host, port = args.connect.rsplit(":", 1)
     clock = SystemClock()
+    store = SeqStore(args.state, args.device) if args.state else None
+    first_seq = store.last_seq() + 1 if store else 1
     sim = SensorSimulator(
-        args.device, args.device_type, scenario_named(args.scenario), args.seed, clock.now()
+        args.device, args.device_type, scenario_named(args.scenario), args.seed, clock.now(),
+        first_seq=first_seq,
+    )  # fmt: skip
+    sensor = SensorClient(
+        host, int(port), sim, clock, args.seed, ticks=args.seconds, seq_store=store
     )
-    sensor = SensorClient(host, int(port), sim, clock, args.seed, ticks=args.seconds)
     task = asyncio.create_task(sensor.run())
     try:
         await sensor.wait_drained(args.seconds + 600)
@@ -52,6 +58,12 @@ def main() -> None:
         "--connect", metavar="HOST:PORT", help="send to a monitor instead of printing"
     )
     parser.add_argument("--seconds", type=int, default=60)
+    parser.add_argument(
+        "--state",
+        metavar="FILE",
+        help="keep the last seq here, so a restart goes on from it (P-14); without it every run "
+        "is a new sensor that starts at seq 1",
+    )
     parser.add_argument(
         "--start", default="2026-11-12T18:52:00+00:00", help="first moment, with an offset"
     )

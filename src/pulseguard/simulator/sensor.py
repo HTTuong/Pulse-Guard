@@ -23,6 +23,7 @@ from pulseguard.simulator import wire
 from pulseguard.simulator.backoff import Backoff
 from pulseguard.simulator.generator import SensorSimulator
 from pulseguard.simulator.outbox import Outbox
+from pulseguard.simulator.seqstore import SeqStore
 
 log = logging.getLogger("pulseguard.sensor")
 
@@ -52,8 +53,10 @@ class SensorClient:
         config: SensorConfig | None = None,
         ticks: int | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        seq_store: SeqStore | None = None,
     ) -> None:
         self.host, self.port, self.sim, self.clock = host, port, sim, clock
+        self.seq_store = seq_store  # without one, a restart reuses seq (F-10)
         self.config = config or SensorConfig()
         self.outbox = Outbox(self.config.window, self.config.ack_s, self.config.limit)
         self.backoff = Backoff(seed, sim.device, scale=self.config.backoff_scale)
@@ -259,6 +262,8 @@ class SensorClient:
                 continue
             tick = self.sim.tick()
             self.signal = tick.signal
+            if tick.readings and self.seq_store is not None:
+                self.seq_store.save(self.sim.last_seq)  # on disk before it can be on the wire
             for reading in tick.readings:
                 self.outbox.add(reading)
             if tick.readings:
