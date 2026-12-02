@@ -169,3 +169,9 @@ Defects and surprises found while building and testing, with the evidence and wh
 - Severity: Medium. The end of a stay is lost, and with it possibly the values just before a patient left or was moved, which is when a record is most needed.
 - Why the tests missed it: the pairing tests unassign a sensor from an open session; none discharges while a sensor is away.
 - Status: open. Fix idea: the pairings answer for a monitor includes sensors of sessions the monitor itself was in within the lookback, with their `unpaired_at`. Not changed in d251: a manual session reports; the fix gets a failing test first.
+
+## Note: the system test harness and its own first bug (d252)
+
+- The first run of the automated system tests failed: "all 140 readings stored" saw 50 of 70 per parameter. The sensor's own summary said 140 stored. The backend was right; the harness read one page of `GET /sessions/{id}/measurements`, which pages at 50 by default (api.md). The harness now follows `next_cursor`.
+- The same 50 showed up in the manual session of d251 (`trend PR` printed "50 points" after 86 s of readings), and I did not notice, because the counts I recorded came from the database. A number that is a round default is worth a second look.
+- The F-11 test is pinned, not red: the suite stays green, and the test fails with "F-11 looks FIXED" when the fix lands (d253).

@@ -51,7 +51,7 @@ Of 40 requirements: 30 built and tested (2 of them broken in one case), 1 partly
 
 | Lesson | Content |
 |---|---|
-| d252 | System test harness: the d251 session as automated tests that start the real processes. Fix F-10 in the simulator (a state file for `seq`). Spec check for F-09 (every operation in `openapi.yaml` is served or marked planned) |
+| d252 | Done: system test harness (`tests/system/`, 5 tests, 4 of 4 mutants caught), F-10 fixed in the simulator, `openapi.yaml` checked against the app (F-09 marked, F-08 corrected) |
 | d253 | F-11 and F-09 fixed, each with a test that failed first |
 | d254 | Technical alarms SENSOR_LOST and MONITOR_LOST (REQ-ALM-05), driven by stored readings, not frames (F-10) |
 | d255 | API tests against `openapi.yaml`, as planned in d250 |
