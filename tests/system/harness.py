@@ -1,0 +1,346 @@
+"""The real processes of PulseGuard, started and stopped the way a person runs them (d252).
+
+Nothing here imports the code under test. Everything goes through what a user or a device has:
+the CLI, the HTTP API, and the processes `uvicorn`, `pulseguard.monitor` and
+`pulseguard.simulator`. The one exception is reading a bed id from the database (F-09), until
+`GET /units` exists.
+
+Waiting is always on a real signal (an API answer, a log line, a process ending), polled with a
+deadline. A fixed sleep appears only where the test means a duration, such as how long the backend
+stays down.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import time
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import httpx
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
+
+ROOT = Path(__file__).resolve().parents[2]
+PASSWORD = "a long fake password for system tests"
+JWT_SECRET = "system-test-only-secret-not-for-production-01234"
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port: int = s.getsockname()[1]
+        return port
+
+
+def eventually[T](
+    check: Callable[[], T | None], timeout: float, what: str, every: float = 0.2
+) -> T:
+    """Poll `check` until it returns something truthy; an AssertionError counts as not yet."""
+    deadline = time.monotonic() + timeout
+    last: object = None
+    while True:
+        try:
+            result = check()
+            if result:
+                return result
+            last = result
+        except AssertionError as problem:
+            last = problem
+        if time.monotonic() > deadline:
+            raise AssertionError(f"{what}: not within {timeout} s; last seen: {last!r}")
+        time.sleep(every)
+
+
+def wire(at: datetime) -> str:
+    return at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.") + f"{at.microsecond // 1000:03d}Z"
+
+
+def parse(text_: str) -> datetime:
+    return datetime.strptime(text_, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=UTC)
+
+
+class Process:
+    """One OS process with its output in files, so a failed test can show what each part said."""
+
+    def __init__(self, name: str, args: list[str], env: dict[str, str], logs: Path) -> None:
+        self.name, self.args, self.env = name, args, env
+        self.out = logs / f"{name}.out"
+        self.log = logs / f"{name}.log"
+        self.popen: subprocess.Popen[bytes] | None = None
+        self.starts = 0
+
+    def start(self) -> Process:
+        self.starts += 1
+        with open(self.out, "ab") as out, open(self.log, "ab") as log:
+            self.popen = subprocess.Popen(  # noqa: S603 - our own module, fixed arguments
+                self.args, stdout=out, stderr=log, env=self.env, cwd=ROOT
+            )
+        return self
+
+    @property
+    def alive(self) -> bool:
+        return self.popen is not None and self.popen.poll() is None
+
+    def stop(self, timeout: float = 10) -> None:
+        """SIGTERM, as a service manager would; SIGKILL if it does not end."""
+        if self.alive:
+            assert self.popen is not None
+            self.popen.terminate()
+            try:
+                self.popen.wait(timeout)
+            except subprocess.TimeoutExpired:
+                self.kill()
+
+    def kill(self) -> None:
+        """SIGKILL: no cleanup runs, as when the power goes."""
+        if self.alive:
+            assert self.popen is not None
+            self.popen.send_signal(signal.SIGKILL)
+            self.popen.wait(10)
+
+    def wait(self, timeout: float) -> int:
+        assert self.popen is not None
+        return self.popen.wait(timeout)
+
+    def log_lines(self) -> list[dict[str, Any]]:
+        lines = []
+        for line in self.log.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("{"):
+                lines.append(json.loads(line))
+        return lines
+
+    def logged(self, event: str, **fields: Any) -> list[dict[str, Any]]:
+        return [
+            line
+            for line in self.log_lines()
+            if line.get("event") == event and all(line.get(k) == v for k, v in fields.items())
+        ]
+
+    def tail(self, lines: int = 30) -> str:
+        parts = []
+        for path in (self.log, self.out):
+            if path.exists() and path.stat().st_size:
+                text_ = path.read_text(encoding="utf-8", errors="replace").splitlines()
+                parts.append(f"--- {path.name} (last {lines} lines)\n" + "\n".join(text_[-lines:]))
+        return "\n".join(parts)
+
+
+@dataclass
+class Bed:
+    session_id: str
+    monitor: str
+    monitor_port: int
+    credential: str
+    sensors: dict[str, str]  # serial -> device type
+    device_ids: dict[str, str]  # serial -> id
+
+
+@dataclass
+class System:
+    admin_url: str
+    workdir: Path
+    database_url: str = ""
+    base_url: str = ""
+    port: int = 0
+    processes: dict[str, Process] = field(default_factory=dict)
+    tokens: dict[str, str] = field(default_factory=dict)
+    _beds_used: int = 0
+
+    # ---- start and stop -----------------------------------------------------------------
+
+    def env(self, **extra: str) -> dict[str, str]:
+        env = {k: v for k, v in os.environ.items() if not k.startswith("PULSEGUARD_")}
+        env |= {"PULSEGUARD_DATABASE_URL": self.database_url, "PULSEGUARD_JWT_SECRET": JWT_SECRET}
+        return env | extra
+
+    def run_cli(self, args: list[str], **extra: str) -> str:
+        done = subprocess.run(  # noqa: S603 - our own CLI, fixed arguments
+            [sys.executable, "-m", *args], env=self.env(**extra), cwd=ROOT,
+            capture_output=True, text=True, timeout=60, check=False,
+        )  # fmt: skip
+        assert done.returncode == 0, f"{args}: {done.stdout}{done.stderr}"
+        return done.stdout
+
+    def up(self) -> None:
+        base = make_url(self.admin_url)
+        name = f"pulseguard_system_{uuid.uuid4().hex[:12]}"
+        admin = create_engine(base, isolation_level="AUTOCOMMIT")
+        with admin.connect() as connection:
+            connection.execute(text(f'CREATE DATABASE "{name}"'))
+        admin.dispose()
+        self.database_url = base.set(database=name).render_as_string(hide_password=False)
+        self.run_cli(["alembic", "upgrade", "head"])
+        self.run_cli(["pulseguard.access.cli", "create-unit", "W1", "Ward 1", "--beds", "12"])
+        self.run_cli(
+            ["pulseguard.access.cli", "create-user", "admin@example.com", "Admin", "ADMIN",
+             "--units", "W1"],
+            PULSEGUARD_NEW_PASSWORD=PASSWORD,
+        )  # fmt: skip
+        self.port = free_port()
+        self.base_url = f"http://127.0.0.1:{self.port}"
+        self.processes["backend"] = Process(
+            "backend",
+            [sys.executable, "-m", "uvicorn", "pulseguard.main:app", "--port", str(self.port)],
+            self.env(), self.workdir,
+        )  # fmt: skip
+        self.start_backend()
+        self.tokens["admin"] = self.login("admin@example.com")
+        for role, email in (("NURSE", "nurse@example.com"), ("TECHNICIAN", "tech@example.com")):
+            units = ["W1"] if role == "NURSE" else []
+            body = {"email": email, "display_name": role.title(), "role": role,
+                    "password": PASSWORD, "unit_codes": units}  # fmt: skip
+            self.call("admin", "POST", "/users", body, expect=201)
+            self.tokens[role.lower()] = self.login(email)
+
+    def start_backend(self) -> None:
+        self.processes["backend"].start()
+        eventually(self.healthy, 30, "backend healthy")
+
+    def healthy(self) -> bool:
+        try:
+            response = httpx.get(f"{self.base_url}/api/v1/health", timeout=2)
+        except httpx.HTTPError:
+            return False
+        return response.status_code == 200 and response.json()["database"] == "ok"
+
+    def down(self) -> None:
+        for process in self.processes.values():
+            process.kill()
+        if self.database_url:
+            base = make_url(self.admin_url)
+            admin = create_engine(base, isolation_level="AUTOCOMMIT")
+            with admin.connect() as connection:
+                name = make_url(self.database_url).database
+                connection.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+            admin.dispose()
+
+    # ---- the API, as each role ----------------------------------------------------------
+
+    def login(self, email: str) -> str:
+        response = httpx.post(
+            f"{self.base_url}/api/v1/auth/login",
+            json={"email": email, "password": PASSWORD}, timeout=10,
+        )  # fmt: skip
+        assert response.status_code == 200, response.text
+        token: str = response.json()["access_token"]
+        return token
+
+    def call(
+        self, who: str, method: str, path: str, body: Any = None, expect: int | None = 200
+    ) -> httpx.Response:
+        response = httpx.request(
+            method, f"{self.base_url}/api/v1{path}", json=body, timeout=10,
+            headers={"Authorization": f"Bearer {self.tokens[who]}"},
+        )  # fmt: skip
+        if expect is not None:
+            assert response.status_code == expect, f"{method} {path}: {response.text}"
+        return response
+
+    def bed_id(self, index: int) -> str:
+        """F-09: no route lists beds yet, so the id comes from the database. d253: GET /units."""
+        engine = create_engine(self.database_url)
+        with engine.connect() as connection:
+            bed = connection.execute(
+                text("SELECT b.id FROM bed b JOIN unit u ON u.id = b.unit_id "
+                     "WHERE u.code = 'W1' ORDER BY b.label OFFSET :n LIMIT 1"), {"n": index},
+            ).scalar_one()  # fmt: skip
+        engine.dispose()
+        return str(bed)
+
+    def register(self, serial: str, kind: str) -> dict[str, Any]:
+        body = {"serial": serial, "kind": kind}
+        result: dict[str, Any] = self.call("technician", "POST", "/devices", body, 201).json()
+        return result
+
+    def equipped_bed(self, number: int, sensors: dict[str, str]) -> Bed:
+        """Register devices, a patient, admit them to a free bed, assign everything: all by API."""
+        monitor = f"SN-PM-{number:04d}"
+        registered = {monitor: self.register(monitor, "PATIENT_MONITOR")}
+        for serial, device_type in sensors.items():
+            registered[serial] = self.register(serial, device_type)
+        patient = self.call("nurse", "POST", "/patients", {
+            "mrn": f"TEST-{number:04d}", "given_name": "Test", "family_name": f"Patient {number}",
+        }, 201).json()  # fmt: skip
+        session = self.call("nurse", "POST", "/sessions", {
+            "patient_id": patient["id"], "bed_id": self.bed_id(self._beds_used),
+        }, 201).json()  # fmt: skip
+        self._beds_used += 1
+        for device in registered.values():
+            self.call("nurse", "POST", f"/sessions/{session['id']}/devices",
+                      {"device_id": device["id"]}, 201)  # fmt: skip
+        return Bed(
+            session["id"], monitor, free_port(), registered[monitor]["credential"], sensors,
+            {serial: device["id"] for serial, device in registered.items()},
+        )  # fmt: skip
+
+    # ---- the devices ----------------------------------------------------------------------
+
+    def monitor(self, bed: Bed) -> Process:
+        name = f"monitor-{bed.monitor}"
+        if name not in self.processes:
+            self.processes[name] = Process(
+                name,
+                [sys.executable, "-m", "pulseguard.monitor", "--port", str(bed.monitor_port),
+                 "--serial", bed.monitor, "--backend", self.base_url,
+                 "--buffer", str(self.workdir / f"{bed.monitor}.sqlite3")],
+                self.env(PULSEGUARD_MONITOR_CREDENTIAL=bed.credential), self.workdir,
+            )  # fmt: skip
+        return self.processes[name]
+
+    def sensor(self, bed: Bed, serial: str, scenario: str, seconds: int, seed: int = 1) -> Process:
+        """A new run of the simulator; its seq state file is kept between runs (P-14, F-10)."""
+        run = sum(1 for name in self.processes if name.startswith(f"sensor-{serial}"))
+        process = Process(
+            f"sensor-{serial}-{run + 1}",
+            [sys.executable, "-m", "pulseguard.simulator", "--connect",
+             f"127.0.0.1:{bed.monitor_port}", "--device", serial,
+             "--device-type", bed.sensors[serial], "--scenario", scenario,
+             "--seconds", str(seconds), "--seed", str(seed),
+             "--state", str(self.workdir / f"{serial}.seq.json")],
+            self.env(), self.workdir,
+        )  # fmt: skip
+        self.processes[process.name] = process
+        return process
+
+    # ---- what a nurse sees ----------------------------------------------------------------
+
+    def connections(self, bed: Bed) -> dict[str, str]:
+        devices = self.call("technician", "GET", "/devices?limit=100").json()["items"]
+        return {d["serial"]: d["connection"]["state"] for d in devices if d["serial"] in
+                bed.device_ids}  # fmt: skip
+
+    def readings(self, bed: Bed, parameter: str, minutes: int = 15) -> list[dict[str, Any]]:
+        now = datetime.now(UTC)
+        query = (f"parameter={parameter}&from={wire(now - timedelta(minutes=minutes))}"
+                 f"&to={wire(now + timedelta(seconds=5))}&max_points=2000")  # fmt: skip
+        items: list[dict[str, Any]] = []
+        cursor = None
+        while True:  # pages of at most `limit` (api.md, pagination); a first draft read one page
+            more = f"&limit=500&cursor={cursor}" if cursor else "&limit=500"
+            page = self.call(
+                "nurse", "GET", f"/sessions/{bed.session_id}/measurements?{query}{more}"
+            ).json()
+            items += page["items"]
+            cursor = page.get("next_cursor")
+            if not cursor:
+                break
+        assert all("seq" in item for item in items), "downsampled: widen max_points"
+        return items
+
+    def alarms(self, bed: Bed) -> list[dict[str, Any]]:
+        now = datetime.now(UTC)
+        query = f"from={wire(now - timedelta(hours=1))}&to={wire(now + timedelta(minutes=1))}"
+        items: list[dict[str, Any]] = self.call(
+            "nurse", "GET", f"/sessions/{bed.session_id}/alarms?{query}"
+        ).json()["items"]
+        return items

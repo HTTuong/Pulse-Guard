@@ -1,0 +1,181 @@
+"""One patient's stay through the real processes: the manual session of d251, automated (d252).
+
+Each test admits a patient through the API, starts a patient monitor and simulated sensors as
+processes, and checks what a nurse would see through the API. Step numbers refer to
+docs/system-test/d251-manual-session.md.
+"""
+
+import time
+from datetime import UTC, datetime
+
+from tests.system.harness import Bed, System, eventually, parse
+
+OXIMETER = {"SN-PO-0001": "PULSE_OXIMETER"}
+
+
+def seqs(readings: list[dict[str, object]]) -> list[int]:
+    return sorted(int(r["seq"]) for r in readings)  # type: ignore[call-overload]
+
+
+def all_stored(system: System, bed: Bed, per_parameter: int) -> bool:
+    pr, spo2 = system.readings(bed, "PR"), system.readings(bed, "SPO2")
+    assert (len(pr), len(spo2)) == (per_parameter, per_parameter), (len(pr), len(spo2))
+    return True
+
+
+def assert_no_reading_lost(system: System, bed: Bed, per_parameter: int) -> None:
+    """Every reading stored once, and no seq missing: PR has the odd seqs, SPO2 the even ones."""
+    every = seqs(system.readings(bed, "PR")) + seqs(system.readings(bed, "SPO2"))
+    assert sorted(every) == list(range(1, 2 * per_parameter + 1))
+
+
+def started(system: System, bed: Bed) -> System:
+    system.monitor(bed).start()
+    eventually(lambda: system.connections(bed)[bed.monitor] == "CONNECTED", 15, "monitor shown")
+    return system
+
+
+# ---- steps 5 to 8, 12: the plain stay ------------------------------------------------------
+
+
+def test_tachycardia_raises_a_pr_alarm_a_nurse_acknowledges_and_discharge_frees_the_devices(
+    system: System,
+) -> None:
+    bed = system.equipped_bed(1, OXIMETER)
+    started(system, bed)
+    assert system.connections(bed)["SN-PO-0001"] == "UNKNOWN"  # never reported (api.md)
+    sensor = system.sensor(bed, "SN-PO-0001", "tachycardia", seconds=70).start()
+    eventually(lambda: system.connections(bed)["SN-PO-0001"] == "CONNECTED", 15, "sensor shown")
+
+    def high_pr_alarm() -> dict[str, object] | None:
+        found = [a for a in system.alarms(bed) if a["parameter"] == "PR"]
+        return found[0] if found and found[0]["priority"] == "HIGH" else None
+
+    alarm = eventually(high_pr_alarm, 90, "HIGH PR alarm")
+    seen = datetime.now(UTC)
+    # NFR-01 asks for at most 5 s from the reading to the view, with 50 sessions. This is one
+    # session and one alarm: an observation that it holds here, not the measurement NFR-01 needs.
+    raised = system.call("nurse", "GET", f"/alarms/{alarm['id']}").json()["history"][-1]["at"]
+    assert (seen - parse(raised)).total_seconds() <= 5 + 0.5
+
+    acknowledged = system.call("nurse", "POST", f"/alarms/{alarm['id']}/acknowledge").json()
+    assert acknowledged["state"] == "ACKNOWLEDGED"
+    again = system.call("nurse", "POST", f"/alarms/{alarm['id']}/acknowledge", expect=409)
+    assert again.json()["code"] == "ALARM_NOT_ACTIVE"
+
+    assert sensor.wait(timeout=120) == 0
+    eventually(lambda: all_stored(system, bed, 70), 15, "all 140 readings stored")
+    assert_no_reading_lost(system, bed, 70)
+    eventually(lambda: system.connections(bed)["SN-PO-0001"] == "LOST", 15, "sensor LOST")
+
+    closed = system.call("nurse", "POST", f"/sessions/{bed.session_id}/discharge").json()
+    assert closed["status"] == "CLOSED"
+    devices = system.call("technician", "GET", "/devices?limit=100").json()["items"]
+    assert {d["serial"]: d["status"] for d in devices} == {
+        "SN-PM-0001": "AVAILABLE", "SN-PO-0001": "AVAILABLE"
+    }  # fmt: skip
+
+
+# ---- step 10: the backend goes away and comes back -----------------------------------------
+
+
+def test_a_backend_outage_loses_no_reading_and_the_backlog_arrives_in_order(
+    system: System,
+) -> None:
+    bed = system.equipped_bed(2, {"SN-PO-0002": "PULSE_OXIMETER"})
+    started(system, bed)
+    sensor = system.sensor(bed, "SN-PO-0002", "normal", seconds=30).start()
+    eventually(lambda: len(system.readings(bed, "PR")) >= 3, 20, "first readings stored")
+
+    system.processes["backend"].stop()
+    monitor = system.monitor(bed)
+    eventually(lambda: monitor.logged("forward_failed"), 10, "monitor notices the outage")
+    time.sleep(10)  # the outage itself: a duration the test chooses, not a wait for a signal
+    system.start_backend()
+
+    assert sensor.wait(timeout=60) == 0
+    eventually(lambda: all_stored(system, bed, 30), 20, "backlog forwarded")
+    assert_no_reading_lost(system, bed, 30)
+    batches = [line["readings"] for line in monitor.logged("forwarded")]
+    assert max(batches) >= 10, "the backlog should arrive in a few batches, not one by one"
+
+
+# ---- step 11: the monitor dies -------------------------------------------------------------
+
+
+def test_a_killed_monitor_is_shown_lost_and_after_its_restart_nothing_is_missing(
+    system: System,
+) -> None:
+    bed = system.equipped_bed(3, {"SN-PO-0003": "PULSE_OXIMETER"})
+    started(system, bed)
+    sensor = system.sensor(bed, "SN-PO-0003", "normal", seconds=40).start()
+    eventually(lambda: len(system.readings(bed, "PR")) >= 3, 20, "first readings stored")
+
+    monitor = system.monitor(bed)
+    monitor.kill()
+    killed = time.monotonic()
+    eventually(lambda: system.connections(bed)[bed.monitor] == "LOST", 30, "monitor LOST")
+    # api.md: LOST once 15 s pass without a call; the monitor calls every 5 s.
+    assert 10 <= time.monotonic() - killed <= 15 + 5 + 2
+    assert system.connections(bed)["SN-PO-0003"] == "LOST"  # follows its monitor
+
+    monitor.start()
+    eventually(lambda: system.connections(bed)[bed.monitor] == "CONNECTED", 15, "monitor back")
+    assert sensor.wait(timeout=90) == 0
+    eventually(lambda: all_stored(system, bed, 40), 20, "everything stored")
+    assert_no_reading_lost(system, bed, 40)
+
+
+# ---- step 9: the sensor restarts (F-10) ----------------------------------------------------
+
+
+def test_a_restarted_sensor_goes_on_from_its_stored_seq_and_every_reading_is_kept(
+    system: System,
+) -> None:
+    bed = system.equipped_bed(4, {"SN-PO-0004": "PULSE_OXIMETER"})
+    started(system, bed)
+    for run in (1, 2):
+        sensor = system.sensor(bed, "SN-PO-0004", "normal", seconds=8, seed=run).start()
+        assert sensor.wait(timeout=60) == 0
+        assert '"refused":[]' in sensor.out.read_text(), sensor.out.read_text()
+    eventually(lambda: all_stored(system, bed, 16), 15, "both runs stored")
+    assert_no_reading_lost(system, bed, 16)
+    monitor = system.monitor(bed)
+    assert monitor.logged("seq_conflict") == []
+
+
+# ---- step 13: discharge while a sensor is away (F-11, pinned) ------------------------------
+
+
+def test_pinned_a_sensor_away_at_discharge_loses_the_readings_it_measured_before_it(
+    system: System,
+) -> None:
+    """PINNED (F-11): asserts today's wrong behaviour, so the suite stays green and this test
+    fails with 'F-11 looks FIXED' when the fix lands. Then flip it: every reading measured before
+    the discharge must be stored."""
+    bed = system.equipped_bed(5, {"SN-PO-0005": "PULSE_OXIMETER"})
+    started(system, bed)
+    sensor = system.sensor(bed, "SN-PO-0005", "normal", seconds=60).start()
+    eventually(lambda: len(system.readings(bed, "PR")) >= 3, 20, "first readings stored")
+
+    monitor = system.monitor(bed)
+    monitor.kill()
+    killed = datetime.now(UTC)
+    eventually(lambda: sensor.logged("connect_failed"), 30, "sensor notices its monitor is gone")
+    eventually(lambda: sensor.logged("connect_failed")[-1:] and len(sensor.logged(
+        "connect_failed")) >= 2, 30, "sensor kept measuring for a while")  # fmt: skip
+    closed = system.call("nurse", "POST", f"/sessions/{bed.session_id}/discharge").json()
+    discharged = parse(closed["discharged_at"])
+    monitor.start()
+    eventually(lambda: sensor.logged("error_from_monitor", code="NOT_PAIRED"), 60,
+               "sensor told NOT_PAIRED")  # fmt: skip
+    sensor.kill()
+
+    def measured(reading: dict[str, object]) -> datetime:
+        return parse(str(reading["measured_at"]))
+
+    stored = system.readings(bed, "PR") + system.readings(bed, "SPO2")
+    between = [r for r in stored if killed.timestamp() + 1 < measured(r).timestamp()
+               and measured(r) < discharged]  # fmt: skip
+    assert (discharged - killed).total_seconds() > 3, "the test needs readings in that window"
+    assert between == [], "F-11 looks FIXED: readings measured before the discharge arrived"

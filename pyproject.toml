@@ -53,4 +53,5 @@ testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 markers = [
   "db: needs a PostgreSQL server, given by PULSEGUARD_TEST_ADMIN_URL",
+  "system: starts the real processes; runs with PULSEGUARD_SYSTEM_TESTS=1 (tests/system, d252)",
 ]
