@@ -1,0 +1,60 @@
+# Checkpoint after d251: what is built, what is proven, what is next
+
+Written at the end of the device and communication part (d246 to d251), before the test framework part starts. Sources: the code at `627450f` plus the d251 documents, `pytest` on 2026-12-02 (759 passed in 175 s, PostgreSQL 16), `docs/prd.md`, `docs/risk-analysis.md`, `docs/findings.md`, and the manual session `docs/system-test/d251-manual-session.md`.
+
+## Numbers
+
+| | |
+|---|---|
+| Tests | 759: monitor 208, ingest 101, sensor 77, alarms 72, access 65, protocol 52, devices 51, sessions 41, history 41, simulator 29, labs 11, other 11 |
+| Code | 5,334 lines in `src`, 7,377 in `tests` |
+| Mutants run (d243 to d250) | 41 + 43 + 38 in the device part alone; every survivor became a test or a written reason |
+| Findings | F-01 to F-11. Open: F-09, F-10, F-11 (all from d251) |
+| Manual system test | 13 steps, 10 passed, 3 findings that 759 tests had not found |
+
+## Requirements: where each one stands
+
+"Tested" means a test names the requirement or clearly checks it. This was read by hand from the tests, not counted by a tool; a requirement no test names may still be checked without its id.
+
+| State | Requirements |
+|---|---|
+| Built and tested | SES-01, SES-02, SES-03; DEV-01 to DEV-05; MEA-01 to MEA-06; ALM-01 to ALM-04, ALM-08; CON-01 to CON-05; ACC-01 to ACC-03; VIEW-03; NFR-03, NFR-04 |
+| Built, but broken in one case | CON-03 at discharge (F-11); MEA-03 with a sensor that restarts (F-10, the simulator's side) |
+| Partly built | ALM-05: the connection status it needs exists (d250), the technical alarm does not |
+| Not built | SES-04 (move), SES-05 (6-day retention), ALM-06 (change limits), ALM-07 (escalation after 120 s), VIEW-01, VIEW-02, VIEW-04 (central view) |
+| Not measured | NFR-01 (alarm within 5 s plus debounce at 50 sessions) and NFR-02 (50 sessions for 1 hour without loss). d251 saw one alarm in the API within 5 s with 1 session; that is an observation, not a measurement |
+
+Of 40 requirements: 30 built and tested (2 of them broken in one case), 1 partly built, 7 not built, 2 not measured. CON-04 (reconnect with growing waits) is tested inside one process; d251 step 11 was its first check across processes. The missing ones are mostly the central view and the alarm features that sit on top of it.
+
+## Top risks (P1 in `risk-analysis.md`)
+
+| Risk | State | Evidence |
+|---|---|---|
+| R-ISO-01 wrong patient | Covered for unassignment in an open session; F-11 is the discharge case, where data is lost rather than mixed | pairing tests, `test_pipeline.py` |
+| R-STALE-01 old value shown as current | **Open.** No technical alarm, no central view. F-10 showed it live: a sensor CONNECTED with nothing stored | d251 steps 8, 9 |
+| R-ALM-01 alarm late or missing | Covered in the engine (debounce, escalation); end to end only by d251's single observation | `tests/alarms` |
+| R-ALM-02 latched alarm clears itself | Covered | REQ-ALM-04 tests |
+| R-REC-01 readings lost during an outage | Covered in tests and in d251 (180 of 180 through a 30 s backend outage and a monitor kill) | `test_pipeline.py`, d251 steps 10, 11 |
+| R-REC-03 no technical alarm | **Open**, same cause as R-STALE-01 | |
+| R-REC-05 dashboard shows old values during an outage | **Open**, no dashboard | |
+| R-ORD-02 out of order readings | Covered | REQ-MEA-04 tests |
+| R-ORD-04 sequence restarted | Covered on the monitor (SEQ_CONFLICT); the sensor side was missing (F-10) | protocol tests |
+| R-ISO-02 device in two sessions | Covered, with the race tests of d241 | `tests/devices` |
+| R-PROTO-01 malformed messages | Covered by the protocol tests and the mutants of d248 | `tests/protocol` |
+
+## What d251 taught about the test suite
+
+- Every finding was at a seam between two parts that were each tested alone: API and seeded data (F-09), simulator and monitor across a restart (F-10), discharge and pairing (F-11).
+- Tests that build their own world with SQL and fixed ids are fast and precise, and they cannot see what a user cannot do. The next part needs at least one suite that only uses what a user or a device has: the API, the CLI, the processes.
+
+## Plan from here
+
+| Lesson | Content |
+|---|---|
+| d252 | System test harness: the d251 session as automated tests that start the real processes. Fix F-10 in the simulator (a state file for `seq`). Spec check for F-09 (every operation in `openapi.yaml` is served or marked planned) |
+| d253 | F-11 and F-09 fixed, each with a test that failed first |
+| d254 | Technical alarms SENSOR_LOST and MONITOR_LOST (REQ-ALM-05), driven by stored readings, not frames (F-10) |
+| d255 | API tests against `openapi.yaml`, as planned in d250 |
+| d256, d257 | Central view (VIEW-01, VIEW-02, VIEW-04), then the move between beds (SES-04) |
+| d258, d259 | Protocol test suite by rule id, as planned in `protocol.md` |
+| After | Robot Framework system tests, fault injection at scale (NFR-01, NFR-02), Playwright, CI |
