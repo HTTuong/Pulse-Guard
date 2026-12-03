@@ -83,6 +83,7 @@ def probes(s: Scene) -> list[tuple[str, str, dict[str, object] | None, dict[str,
     return [
         ("GET", "/health", None, {who: 200 for who in IDENTITIES}),
         ("GET", "/auth/me", None, every_staff | {"NONE": 401, "DEVICE": 403}),
+        ("GET", "/units", None, every_staff | {"NONE": 401, "DEVICE": 403}),
         (
             "POST",
             "/patients",

@@ -18,7 +18,7 @@ Each test gets a new database, migrated with `alembic upgrade head` and filled w
 
 ## Rules the harness keeps
 
-- **No shortcut a user does not have.** Users, devices, patients, admissions and assignments are made through the API. One exception, named in the code: the bed id is read from the database until `GET /units` exists (F-09, d253).
+- **No shortcut a user does not have.** Users, devices, patients, admissions and assignments are made through the API, and the bed comes from `GET /units`. Until d253 the bed id was read from the database, because no route gave one (F-09).
 - **Wait on a signal, never on a guess.** `eventually()` polls an API answer, a log line or a process exit, with a deadline and the last value seen in the error. The one fixed sleep is the length of the backend outage, a duration the test chooses.
 - **Every process writes its own log**, JSON lines, kept in the test's temporary folder.
 - **A sensor keeps its `seq` between runs** (`--state`, P-14), so a test can restart a sensor as a real one would restart.
@@ -31,7 +31,7 @@ Each test gets a new database, migrated with `alembic upgrade head` and filled w
 | A backend outage loses no reading, and the backlog arrives in order | 10 | REQ-CON-03; R-REC-01 |
 | A killed monitor is shown LOST, and after its restart nothing is missing | 11 | REQ-CON-02, REQ-CON-04, REQ-CON-05; R-REC-01 |
 | A restarted sensor goes on from its stored `seq` | 9 | P-14, REQ-MEA-03; R-ORD-04, F-10 |
-| PINNED: a sensor away at discharge loses the readings it measured before it | 13 | F-11; fails with "F-11 looks FIXED" when it is fixed, then flip it |
+| A sensor away at discharge still delivers what it measured before it | 13 | REQ-CON-03, P-10; F-11 (pinned in d252, fixed and flipped in d253) |
 
 ## Do the tests fail when the code is wrong?
 
@@ -44,7 +44,7 @@ Four deliberate breaks, one at a time, each against the test meant to catch it (
 | The simulator ignores `--state` | restarted sensor | Failed: every reading of the second run SEQ_CONFLICT |
 | A HIGH alarm needs 120 s in the band instead of 5 s | tachycardia | Failed: no HIGH PR alarm within 90 s |
 
-Not checked this way yet: that the pinned F-11 test flips when the behaviour is fixed. That happens for real in d253.
+The pinned F-11 test flipped for real when F-11 was fixed in d253, but at a different step than its message expected: see F-11 in `findings.md`.
 
 ## Limits
 

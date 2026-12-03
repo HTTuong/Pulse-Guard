@@ -100,8 +100,9 @@ Errors use Problem Details (RFC 9457), content type `application/problem+json`. 
 | Register, retire devices | No | No | Yes | No | No |
 | Assign, unassign devices | Own units | No | Yes | No | No |
 | List devices (no vital signs) | Own units | No | Yes | No | No |
-| Units, users, absolute limits | No | No | No | Yes | No |
+| List units and their beds (`GET /units`, d253) | Own units | Own units | Own units | All | No |
+| Create units, users, absolute limits | No | No | No | Yes | No |
 | `/auth/me` | Yes | Yes | Yes | Yes | No |
 | `/ingest/*` | No | No | No | No | Own serial |
 
-This table is the input for the role by endpoint matrix test, as in Project 2 (group G there): `tests/access/test_matrix.py` checks 18 routes for 7 callers (5 staff, no token, a monitor's credential), and that no refused request changed anything. Patients and devices belong to no unit, so any nurse may register a patient or list devices.
+This table is the input for the role by endpoint matrix test, as in Project 2 (group G there): `tests/access/test_matrix.py` checks 19 routes for 7 callers (5 staff, no token, a monitor's credential), and that no refused request changed anything. Patients and devices belong to no unit, so any nurse may register a patient or list devices.

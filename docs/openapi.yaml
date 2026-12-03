@@ -132,7 +132,6 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
   /units:
     get:
-      x-planned: "d253, F-09: the only way to find a bed id for admission"
       tags: [admin]
       summary: Units the caller works on (all units for an admin)
       responses:

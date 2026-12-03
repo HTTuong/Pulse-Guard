@@ -3,17 +3,25 @@
 import uuid
 from datetime import timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from pulseguard.access import tokens
 from pulseguard.access.actor import Actor, Role
 from pulseguard.access.passwords import DUMMY_HASH, hash_password, verify_password
-from pulseguard.access.schemas import MeOut, TokenOut, UserChange, UserInput, UserOut
+from pulseguard.access.schemas import (
+    BedOut,
+    MeOut,
+    TokenOut,
+    UnitOut,
+    UserChange,
+    UserInput,
+    UserOut,
+)
 from pulseguard.clock import Clock, to_wire
 from pulseguard.errors import ApiError, not_found
-from pulseguard.models import AppUser, Unit, UserUnit
+from pulseguard.models import AppUser, Bed, BedStay, Unit, UserUnit
 from pulseguard.sessions.service import conflict_from
 
 
@@ -111,3 +119,28 @@ def change_user(db: Session, actor: Actor, user_id: uuid.UUID, data: UserChange)
             db.add(UserUnit(user_id=user.id, unit_id=unit_id))
     db.commit()
     return user_out(db, user)
+
+
+def list_units(db: Session, actor: Actor) -> list[UnitOut]:
+    """The units the caller works on, all of them for an admin, each with its beds (F-09).
+
+    Beds come in the order a person reads them (B2 before B10). A bed is occupied while a stay
+    in it has not ended; discharge ends the stay.
+    """
+    query = select(Unit).order_by(Unit.code)
+    if actor.role is not Role.ADMIN:
+        query = query.where(Unit.id.in_(actor.unit_ids))
+    found = list(db.scalars(query))
+    occupied = set(db.scalars(select(BedStay.bed_id).where(BedStay.to_at.is_(None))))
+    beds = db.scalars(
+        select(Bed)
+        .where(Bed.unit_id.in_([u.id for u in found]))
+        .order_by(func.length(Bed.label), Bed.label)
+    )
+    by_unit: dict[uuid.UUID, list[BedOut]] = {u.id: [] for u in found}
+    for b in beds:
+        by_unit[b.unit_id].append(BedOut(id=b.id, label=b.label, occupied=b.id in occupied))
+    return [
+        UnitOut(id=u.id, code=u.code, name=u.name, time_zone=u.time_zone, beds=by_unit[u.id])
+        for u in found
+    ]

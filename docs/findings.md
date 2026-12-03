@@ -146,7 +146,7 @@ Defects and surprises found while building and testing, with the evidence and wh
 - Result: no route returns bed ids. `GET /units` ("units with their beds") and `GET /overview` are in `openapi.yaml` and answer 404. Comparing `openapi.yaml` with the running app's routes: 7 operations are specified and not implemented (`GET /units`, `GET /overview`, `GET /sessions`, `GET /alarms`, `POST /sessions/{id}/move`, `PUT /sessions/{id}/limits/{parameter}`, `PUT /absolute-limits/{parameter}`), and none is marked as planned.
 - Severity: High for use (admission impossible without database access), none for safety.
 - Why the tests missed it: they admit with bed ids seeded by SQL (`tests/ward.py`), so they never needed the route a user needs.
-- Status: open for the user; the spec part done in d252. The seven operations carry `x-planned` with the lesson or the reason, and `tests/test_openapi_contract.py` fails for an operation that is neither served nor marked (it failed on these seven first). `GET /units` comes in d253.
+- Status: fixed in d253. `GET /units` returns the units the caller works on (all for an admin) with their beds and whether each is occupied. Its 14 tests failed first (404); then the spec check failed on `/units` still marked `x-planned`, and the mark went. The system tests now admit through `GET /units`, without the database. Six operations stay planned. `api.md` said units were for admins only, which would not have fixed F-09; it now matches the spec.
 
 ## F-10: A restarted simulator reuses `seq`, and every reading is refused without anyone on the ward seeing it
 

@@ -7,7 +7,15 @@ from fastapi import APIRouter, Depends, Request
 
 from pulseguard.access import service
 from pulseguard.access.actor import Actor, current_actor
-from pulseguard.access.schemas import LoginInput, MeOut, TokenOut, UserChange, UserInput, UserOut
+from pulseguard.access.schemas import (
+    LoginInput,
+    MeOut,
+    TokenOut,
+    UnitOut,
+    UserChange,
+    UserInput,
+    UserOut,
+)
 from pulseguard.sessions.router import ClockDep, DbDep
 
 router = APIRouter()
@@ -35,3 +43,8 @@ def create_user(actor: ActorDep, db: DbDep, body: UserInput) -> UserOut:
 @router.patch("/users/{user_id}", response_model=UserOut)
 def change_user(actor: ActorDep, db: DbDep, user_id: uuid.UUID, body: UserChange) -> UserOut:
     return service.change_user(db, actor, user_id, body)
+
+
+@router.get("/units", response_model=list[UnitOut])
+def list_units(actor: ActorDep, db: DbDep) -> list[UnitOut]:
+    return service.list_units(db, actor)

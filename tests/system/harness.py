@@ -2,8 +2,7 @@
 
 Nothing here imports the code under test. Everything goes through what a user or a device has:
 the CLI, the HTTP API, and the processes `uvicorn`, `pulseguard.monitor` and
-`pulseguard.simulator`. The one exception is reading a bed id from the database (F-09), until
-`GET /units` exists.
+`pulseguard.simulator`. Since d253 there is no exception: the bed id comes from `GET /units`.
 
 Waiting is always on a real signal (an API answer, a log line, a process ending), polled with a
 deadline. A fixed sleep appears only where the test means a duration, such as how long the backend
@@ -154,7 +153,6 @@ class System:
     port: int = 0
     processes: dict[str, Process] = field(default_factory=dict)
     tokens: dict[str, str] = field(default_factory=dict)
-    _beds_used: int = 0
 
     # ---- start and stop -----------------------------------------------------------------
 
@@ -246,16 +244,11 @@ class System:
             assert response.status_code == expect, f"{method} {path}: {response.text}"
         return response
 
-    def bed_id(self, index: int) -> str:
-        """F-09: no route lists beds yet, so the id comes from the database. d253: GET /units."""
-        engine = create_engine(self.database_url)
-        with engine.connect() as connection:
-            bed = connection.execute(
-                text("SELECT b.id FROM bed b JOIN unit u ON u.id = b.unit_id "
-                     "WHERE u.code = 'W1' ORDER BY b.label OFFSET :n LIMIT 1"), {"n": index},
-            ).scalar_one()  # fmt: skip
-        engine.dispose()
-        return str(bed)
+    def free_bed(self) -> str:
+        """A free bed of W1, as a nurse finds one: GET /units (F-09, d253; read from the
+        database before)."""
+        (unit,) = self.call("nurse", "GET", "/units").json()
+        return str(next(b["id"] for b in unit["beds"] if not b["occupied"]))
 
     def register(self, serial: str, kind: str) -> dict[str, Any]:
         body = {"serial": serial, "kind": kind}
@@ -272,9 +265,8 @@ class System:
             "mrn": f"TEST-{number:04d}", "given_name": "Test", "family_name": f"Patient {number}",
         }, 201).json()  # fmt: skip
         session = self.call("nurse", "POST", "/sessions", {
-            "patient_id": patient["id"], "bed_id": self.bed_id(self._beds_used),
+            "patient_id": patient["id"], "bed_id": self.free_bed(),
         }, 201).json()  # fmt: skip
-        self._beds_used += 1
         for device in registered.values():
             self.call("nurse", "POST", f"/sessions/{session['id']}/devices",
                       {"device_id": device["id"]}, 201)  # fmt: skip

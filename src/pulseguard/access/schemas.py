@@ -50,3 +50,17 @@ class UserOut(BaseModel):
     role: Role
     active: bool
     unit_codes: list[str]
+
+
+class BedOut(BaseModel):
+    id: uuid.UUID
+    label: str
+    occupied: bool
+
+
+class UnitOut(BaseModel):
+    id: uuid.UUID
+    code: str
+    name: str
+    time_zone: str
+    beds: list[BedOut]
