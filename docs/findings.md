@@ -168,7 +168,11 @@ Defects and surprises found while building and testing, with the evidence and wh
 - Requirement broken: prd.md, closed sessions: a reading measured before the discharge but arriving later is kept in the closed session's history (REQ-CON-03).
 - Severity: Medium. The end of a stay is lost, and with it possibly the values just before a patient left or was moved, which is when a record is most needed.
 - Why the tests missed it: the pairing tests unassign a sensor from an open session; none discharges while a sensor is away.
-- Status: open. Fix idea: the pairings answer for a monitor includes sensors of sessions the monitor itself was in within the lookback, with their `unpaired_at`. Not changed in d251: a manual session reports; the fix gets a failing test first.
+- Status: fixed in d253, in three places. Each got a test that failed first:
+  - Backend: `pairings_for_monitor` pairs a sensor with the monitor for the overlap of their two assignments in a session, so a discharge (or a monitor taken out of a session) reports `unpaired_at` (`tests/devices/test_assignment.py`, 3 of 5 new tests failed first; the other 2 guard against pairing too much).
+  - Monitor: a sensor that says HELLO after it was unassigned gets PAIR UNPAIRED with the time, not ERROR `NOT_PAIRED` (`tests/monitor/test_unpair.py`). P-10 now says so.
+  - Sensor: after UNPAIRED it sent nothing at all, so what it held from before the unassignment stayed in its outbox for ever, against P-10. Found only by the system test, after the first two fixes: the sensor logged "unpaired", and not one reading of the window arrived (`tests/sensor/test_sensor_network.py`).
+  - The pinned system test did not fail with its "F-11 looks FIXED" message. It failed earlier, at its wait for NOT_PAIRED, because the fix removed that message. A pinned test can flip at any of its steps; I now read where it failed before trusting why. It is now `test_a_sensor_away_at_discharge_still_delivers_what_it_measured_before_it`.
 
 ## Note: the system test harness and its own first bug (d252)
 

@@ -115,8 +115,13 @@ class Session:
             self._not_paired_said = False
             log_event(self.log, "paired", device=self.device, pairing=state.id)
             return [self._stamp({"type": "PAIR", "status": "PAIRED", "pairing": state.id})]
-        if self.paired:
+        came_back = (
+            state is not None and state.unpaired_at is not None and not self._not_paired_said
+        )
+        if self.paired or (came_back and self.unpaired_at is None):
             # Unassigned by the backend. Its time if it gave one, else the moment we noticed.
+            # A sensor that was away when it happened (a discharge) learns it on its next HELLO,
+            # so it still sends what it measured before (P-10, F-11).
             at = state.unpaired_at if state and state.unpaired_at else self.clock.now()
             self.pairing_id, self.unpaired_at = None, at
             self._not_paired_said = True  # this sensor knows; no NOT_PAIRED on top of UNPAIRED

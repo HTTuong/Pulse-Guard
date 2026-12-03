@@ -2,7 +2,7 @@
 
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from httpx import Response
@@ -164,6 +164,92 @@ def test_pairings_of_a_monitor(ward: Ward) -> None:
     assert pairings.monitor_serial == "SN-PM-0001"
     assert pairings.paired == ["SN-PO-0001"]
     assert pairings.unpaired == [("SN-RR-0001", ward.clock.current)]
+
+
+def discharge(ward: Ward, session: str) -> None:
+    assert ward.client(NURSE_W1).post(f"/api/v1/sessions/{session}/discharge").status_code == 200
+
+
+def pairings_of(
+    ward: Ward, monitor: str, since_minutes: int = 60
+) -> tuple[list[str], list[tuple[str, datetime]]]:
+    with ward.sessions() as db:
+        since = ward.clock.current - timedelta(minutes=since_minutes)
+        result = pairings_for_monitor(db, uuid.UUID(monitor), since=since)
+    return result.paired, result.unpaired
+
+
+def test_after_discharge_the_monitor_learns_when_its_sensors_were_unpaired(ward: Ward) -> None:
+    """F-11: discharge also ends the monitor's assignment. Before d253 the monitor then got no
+    pairings at all, so a sensor that came back after the discharge was NOT_PAIRED and its
+    readings measured before the discharge were never stored (REQ-CON-03)."""
+    session = ward.open_session(1, 1)
+    monitor = ward.new_device("SN-PM-0001", "PATIENT_MONITOR")
+    oximeter = ward.new_device("SN-PO-0001", "PULSE_OXIMETER")
+    for device in (monitor, oximeter):
+        assert assign(ward, session, device).status_code == 201
+    ward.clock.current += timedelta(minutes=30)
+    discharge(ward, session)
+    discharged_at = ward.clock.current
+    ward.clock.current += timedelta(minutes=2)
+    assert pairings_of(ward, monitor) == ([], [("SN-PO-0001", discharged_at)])
+
+
+def test_a_monitor_taken_out_of_a_session_unpairs_its_sensors_at_that_moment(ward: Ward) -> None:
+    """The sensors stay with the patient; with this monitor they were paired until it left."""
+    session = ward.open_session(1, 1)
+    monitor = ward.new_device("SN-PM-0001", "PATIENT_MONITOR")
+    oximeter = ward.new_device("SN-PO-0001", "PULSE_OXIMETER")
+    for device in (monitor, oximeter):
+        assert assign(ward, session, device).status_code == 201
+    ward.clock.current += timedelta(minutes=10)
+    assert unassign(ward, session, monitor).status_code == 204
+    left_at = ward.clock.current
+    ward.clock.current += timedelta(minutes=1)
+    assert pairings_of(ward, monitor) == ([], [("SN-PO-0001", left_at)])
+
+
+def test_a_sensor_that_joined_after_the_monitor_left_was_never_paired_with_it(
+    ward: Ward,
+) -> None:
+    session = ward.open_session(1, 1)
+    monitor = ward.new_device("SN-PM-0001", "PATIENT_MONITOR")
+    assert assign(ward, session, monitor).status_code == 201
+    ward.clock.current += timedelta(minutes=10)
+    assert unassign(ward, session, monitor).status_code == 204
+    ward.clock.current += timedelta(minutes=1)
+    late = ward.new_device("SN-PO-0001", "PULSE_OXIMETER")
+    assert assign(ward, session, late).status_code == 201
+    assert pairings_of(ward, monitor) == ([], [])
+
+
+def test_a_monitor_moved_to_the_next_patient_pairs_with_the_new_sensors_only(
+    ward: Ward,
+) -> None:
+    first, second = ward.open_session(1, 1), ward.open_session(2, 2)
+    monitor = ward.new_device("SN-PM-0001", "PATIENT_MONITOR")
+    old = ward.new_device("SN-PO-0001", "PULSE_OXIMETER")
+    new = ward.new_device("SN-PO-0002", "PULSE_OXIMETER")
+    for session, device in ((first, monitor), (first, old)):
+        assert assign(ward, session, device).status_code == 201
+    ward.clock.current += timedelta(minutes=10)
+    discharge(ward, first)
+    discharged_at = ward.clock.current
+    ward.clock.current += timedelta(minutes=5)
+    for device in (monitor, new):
+        assert assign(ward, second, device).status_code == 201
+    assert pairings_of(ward, monitor) == (["SN-PO-0002"], [("SN-PO-0001", discharged_at)])
+
+
+def test_a_discharge_older_than_the_lookback_is_forgotten(ward: Ward) -> None:
+    session = ward.open_session(1, 1)
+    monitor = ward.new_device("SN-PM-0001", "PATIENT_MONITOR")
+    oximeter = ward.new_device("SN-PO-0001", "PULSE_OXIMETER")
+    for device in (monitor, oximeter):
+        assert assign(ward, session, device).status_code == 201
+    discharge(ward, session)
+    ward.clock.current += timedelta(hours=2)
+    assert pairings_of(ward, monitor, since_minutes=60) == ([], [])
 
 
 def test_a_monitor_without_a_session_has_no_pairings(ward: Ward) -> None:

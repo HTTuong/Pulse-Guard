@@ -5,7 +5,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from pulseguard.models import Device, DeviceAssignment
@@ -61,29 +61,41 @@ class Pairings:
 
 
 def pairings_for_monitor(db: Session, monitor_id: uuid.UUID, since: datetime) -> Pairings:
-    """Sensors in the same open session as the monitor, and sensors unpaired from that session
-    since `since`, so the monitor can still accept their readings measured before unpairing."""
+    """Which sensors the monitor may accept readings from, and until when (P-09, P-10).
+
+    A sensor is paired with the monitor while both are assigned to the same session: the overlap
+    of their two assignments. An overlap still open is `paired`; one that ended at or after
+    `since` is `unpaired` with its end, so the monitor still accepts readings measured before it.
+
+    Before d253 only the monitor's open session was looked at. Discharge also ends the monitor's
+    own assignment, so after a discharge the answer was empty, and a sensor that came back with
+    readings measured before the discharge was told NOT_PAIRED (F-11).
+    """
     monitor = db.get_one(Device, monitor_id)
-    session_id = db.scalars(
-        select(DeviceAssignment.session_id).where(
-            DeviceAssignment.device_id == monitor_id, DeviceAssignment.unassigned_at.is_(None)
+    stays = db.execute(
+        select(
+            DeviceAssignment.session_id,
+            DeviceAssignment.assigned_at,
+            DeviceAssignment.unassigned_at,
+        ).where(
+            DeviceAssignment.device_id == monitor_id,
+            or_(DeviceAssignment.unassigned_at.is_(None), DeviceAssignment.unassigned_at >= since),
         )
-    ).first()
-    if session_id is None:
-        return Pairings(monitor.serial, [], [])
-    rows = db.execute(
-        select(Device.serial, DeviceAssignment.unassigned_at)
-        .join(Device, Device.id == DeviceAssignment.device_id)
-        .where(
-            DeviceAssignment.session_id == session_id,
-            Device.kind != "PATIENT_MONITOR",
-            or_(
-                DeviceAssignment.unassigned_at.is_(None),
-                and_(DeviceAssignment.unassigned_at >= since),
-            ),
-        )
-        .order_by(Device.serial, DeviceAssignment.assigned_at)
     ).all()
-    paired = [serial for serial, ended in rows if ended is None]
-    unpaired = [(serial, ended) for serial, ended in rows if ended is not None]
-    return Pairings(monitor.serial, paired, unpaired)
+    paired: list[str] = []
+    unpaired: list[tuple[str, datetime]] = []
+    for session_id, monitor_from, monitor_until in stays:
+        sensors = db.execute(
+            select(Device.serial, DeviceAssignment.assigned_at, DeviceAssignment.unassigned_at)
+            .join(Device, Device.id == DeviceAssignment.device_id)
+            .where(DeviceAssignment.session_id == session_id, Device.kind != "PATIENT_MONITOR")
+            .order_by(Device.serial, DeviceAssignment.assigned_at)
+        ).all()
+        for serial, sensor_from, sensor_until in sensors:
+            begins = max(monitor_from, sensor_from)
+            ends = min((t for t in (monitor_until, sensor_until) if t is not None), default=None)
+            if ends is None:
+                paired.append(serial)
+            elif ends > begins and ends >= since:  # an empty overlap was never a pairing
+                unpaired.append((serial, ends))
+    return Pairings(monitor.serial, sorted(paired), sorted(unpaired))

@@ -439,6 +439,32 @@ def test_the_sensor_stops_measuring_when_unpaired_and_goes_on_without_reusing_a_
     go(test)
 
 
+def test_a_sensor_unpaired_while_away_sends_what_it_measured_before_and_nothing_after() -> None:
+    """F-11: after UNPAIRED the sensor stopped sending at all, so the readings it held from
+    before the unassignment stayed in its outbox for ever (P-10 says it sends them)."""
+
+    async def test() -> None:
+        port = free_port()
+        sensor = make_sensor(port, ticks=40)  # measured_at = NOW + n * 20 ms
+        unpaired_at = NOW + timedelta(milliseconds=20 * 25)  # readings 1 to 24 are before it
+        async with running(sensor):
+            await until(lambda: sensor.sim.last_seq >= 30)  # measuring, monitor not there yet
+            server, _ = await serve(port)
+            server.pairing.unpair(DEVICE, unpaired_at)  # type: ignore[attr-defined]
+            try:
+                await until(lambda: not sensor.measuring)  # told UNPAIRED on HELLO
+                await sensor.wait_drained(20)
+                readings = server.buffer.readings[DEVICE]
+                assert readings and all(r.measured_at < unpaired_at for r in readings.values())
+                assert stored(server) == list(range(1, len(readings) + 1))
+                assert len(readings) + sensor.discarded == sensor.sim.last_seq
+                assert sensor.refused == []
+            finally:
+                await server.stop()
+
+    go(test)
+
+
 # ---- NO_SIGNAL (P-13) ----------------------------------------------------------------------
 
 

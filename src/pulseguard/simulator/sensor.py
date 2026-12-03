@@ -13,6 +13,7 @@ import logging
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from pulseguard.clock import Clock, to_wire
@@ -71,6 +72,8 @@ class SensorClient:
         self.discarded = 0  # readings dropped because they were measured after UNPAIRED
         self.connected = False
         self.paired = False
+        # P-10: after UNPAIRED, readings measured before this time still go out on this connection
+        self.unpaired_at: datetime | None = None
         self.measuring = True
         self.signal = True
         self.finished = False
@@ -114,6 +117,7 @@ class SensorClient:
             raise
         finally:
             self.connected = self.paired = False
+            self.unpaired_at = None  # a new connection hears PAIR again (P-09, P-10)
             self.outbox.connection_lost()  # P-20: everything unanswered goes again, oldest first
             writer.close()
             with contextlib.suppress(ConnectionError, OSError):
@@ -204,11 +208,12 @@ class SensorClient:
     ) -> None:
         device = self.sim.device
         if message.get("status") == "PAIRED":
-            self.paired, self.measuring = True, True
+            self.paired, self.measuring, self.unpaired_at = True, True, None
             log_event(log, "paired", device=device, pairing=message.get("pairing"))
         elif message.get("status") == "UNPAIRED":
             at = parse_wire_time(message.get("unpaired_at")) or self.clock.now()
             self.paired, self.measuring = False, False  # P-10: stop measuring
+            self.unpaired_at = at
             self.discarded += self.outbox.discard_measured_from(at)
             log_event(log, "unpaired", device=device, discarded=self.discarded)
         else:
@@ -224,6 +229,12 @@ class SensorClient:
 
     # ---- what goes to the monitor -----------------------------------------------------------
 
+    @property
+    def may_send(self) -> bool:
+        """Paired, or unpaired with readings from before it still held. Before d253 only paired:
+        what was measured before UNPAIRED then never left the outbox (F-11)."""
+        return self.paired or self.unpaired_at is not None
+
     async def _write(self, send: Callable[[list[dict[str, Any]]], Awaitable[None]]) -> None:
         loop = asyncio.get_running_loop()
         next_heartbeat = loop.time() + self.config.heartbeat_s
@@ -231,7 +242,7 @@ class SensorClient:
             self._wake.clear()  # before looking, so a reading added meanwhile is not missed
             now = loop.time()
             frames: list[dict[str, Any]] = []
-            if self.paired:  # P-09: no MEASUREMENT before PAIRED
+            if self.may_send:  # P-09: no MEASUREMENT before PAIRED; P-10: what is left after
                 sent_at = self.clock.now()
                 frames += [
                     wire.measurement(self.sim.device, r, sent_at) for r in self.outbox.due(now)
@@ -244,7 +255,7 @@ class SensorClient:
                 await send(frames)
             deadline = next_heartbeat
             overdue = self.outbox.next_deadline()
-            if overdue is not None and self.paired:
+            if overdue is not None and self.may_send:
                 deadline = min(deadline, overdue)
             with contextlib.suppress(TimeoutError):
                 async with asyncio.timeout(max(0.0, deadline - loop.time())):

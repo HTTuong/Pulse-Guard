@@ -4,7 +4,17 @@ import asyncio
 from datetime import timedelta
 
 from pulseguard.clock import to_wire
-from tests.monitor.helpers import DEVICE, NOW, PAIRING, Rig, at, code_of, measurement, run
+from tests.monitor.helpers import (
+    DEVICE,
+    NOW,
+    PAIRING,
+    Rig,
+    at,
+    code_of,
+    hello,
+    measurement,
+    run,
+)
 from tests.monitor.test_server import Rig as ServerRig
 from tests.monitor.test_server import scenario
 
@@ -109,3 +119,38 @@ def test_the_pairing_table_pairs_and_unpairs() -> None:
     table.pair(DEVICE, "x")
     assert run(table.pairing_of(DEVICE, "m")) == Pairing("x")
     assert run(table.pairing_of("other", "m")) is None
+
+
+# ---- a sensor that comes back after it was unassigned (F-11, P-10) -------------------------
+
+
+def reconnected_after_unassignment() -> tuple[Rig, list[dict[str, object]]]:
+    """The sensor was away when the backend unassigned it (a discharge, d253), then reconnects."""
+    rig = Rig()
+    rig.pairing.unpair(DEVICE, UNPAIR_AT)
+    assert rig.send(hello()).messages[0]["ack"] == "HELLO"
+    return rig, list(run(rig.session.check_pairing()))
+
+
+def test_a_sensor_back_after_its_unassignment_gets_unpaired_with_the_time_not_not_paired() -> None:
+    """F-11: it got NOT_PAIRED, so it never sent the readings it measured before the discharge."""
+    rig, frames = reconnected_after_unassignment()
+    assert [(f["type"], f.get("status"), f.get("unpaired_at")) for f in frames] == [
+        ("PAIR", "UNPAIRED", to_wire(UNPAIR_AT))
+    ]
+    assert run(rig.session.check_pairing()) == []  # said once, and no NOT_PAIRED after it
+
+
+def test_after_coming_back_its_readings_from_before_the_unassignment_are_stored() -> None:
+    rig, _ = reconnected_after_unassignment()
+    before = rig.send(measurement(seq=7, measured_at=to_wire(UNPAIR_AT - timedelta(seconds=3))))
+    assert before.messages[0]["status"] == "STORED"
+    after = rig.send(measurement(seq=8, measured_at=to_wire(UNPAIR_AT)))
+    assert code_of(after) == "NOT_PAIRED"
+
+
+def test_a_sensor_the_backend_never_paired_still_gets_not_paired() -> None:
+    rig = Rig(paired=False)
+    assert rig.send(hello()).messages[0]["ack"] == "HELLO"
+    (frame,) = run(rig.session.check_pairing())
+    assert (frame["type"], frame["code"]) == ("ERROR", "NOT_PAIRED")

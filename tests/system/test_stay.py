@@ -144,15 +144,14 @@ def test_a_restarted_sensor_goes_on_from_its_stored_seq_and_every_reading_is_kep
     assert monitor.logged("seq_conflict") == []
 
 
-# ---- step 13: discharge while a sensor is away (F-11, pinned) ------------------------------
+# ---- step 13: discharge while a sensor is away (F-11) ---------------------------------------
 
 
-def test_pinned_a_sensor_away_at_discharge_loses_the_readings_it_measured_before_it(
+def test_a_sensor_away_at_discharge_still_delivers_what_it_measured_before_it(
     system: System,
 ) -> None:
-    """PINNED (F-11): asserts today's wrong behaviour, so the suite stays green and this test
-    fails with 'F-11 looks FIXED' when the fix lands. Then flip it: every reading measured before
-    the discharge must be stored."""
+    """F-11, fixed in d253. Pinned in d252; the fix made it fail at the wait for NOT_PAIRED,
+    because the monitor no longer says it, before it ever reached its "looks FIXED" message."""
     bed = system.equipped_bed(5, {"SN-PO-0005": "PULSE_OXIMETER"})
     started(system, bed)
     sensor = system.sensor(bed, "SN-PO-0005", "normal", seconds=60).start()
@@ -161,21 +160,27 @@ def test_pinned_a_sensor_away_at_discharge_loses_the_readings_it_measured_before
     monitor = system.monitor(bed)
     monitor.kill()
     killed = datetime.now(UTC)
-    eventually(lambda: sensor.logged("connect_failed"), 30, "sensor notices its monitor is gone")
-    eventually(lambda: sensor.logged("connect_failed")[-1:] and len(sensor.logged(
-        "connect_failed")) >= 2, 30, "sensor kept measuring for a while")  # fmt: skip
+    eventually(lambda: len(sensor.logged("connect_failed")) >= 2, 30, "sensor measures, away")
     closed = system.call("nurse", "POST", f"/sessions/{bed.session_id}/discharge").json()
     discharged = parse(closed["discharged_at"])
+    assert (discharged - killed).total_seconds() > 3, "the test needs readings in that window"
     monitor.start()
-    eventually(lambda: sensor.logged("error_from_monitor", code="NOT_PAIRED"), 60,
-               "sensor told NOT_PAIRED")  # fmt: skip
-    sensor.kill()
+    eventually(lambda: sensor.logged("unpaired"), 30, "sensor told UNPAIRED on its return")
 
     def measured(reading: dict[str, object]) -> datetime:
         return parse(str(reading["measured_at"]))
 
-    stored = system.readings(bed, "PR") + system.readings(bed, "SPO2")
-    between = [r for r in stored if killed.timestamp() + 1 < measured(r).timestamp()
-               and measured(r) < discharged]  # fmt: skip
-    assert (discharged - killed).total_seconds() > 3, "the test needs readings in that window"
-    assert between == [], "F-11 looks FIXED: readings measured before the discharge arrived"
+    def window_stored() -> bool:
+        stored = system.readings(bed, "PR") + system.readings(bed, "SPO2")
+        between = [r for r in stored if killed < measured(r) < discharged]
+        # one reading per parameter per second, from the kill to the discharge
+        expected = 2 * int((discharged - killed).total_seconds())
+        assert len(between) >= expected - 2, (len(between), expected)
+        assert all(measured(r) < discharged for r in stored), "a reading after the discharge"
+        return True
+
+    eventually(window_stored, 30, "readings measured before the discharge stored")
+    # It stopped measuring (P-10) but the CLI runs its --seconds out, then ends drained.
+    assert sensor.wait(timeout=75) == 0
+    assert '"refused":[]' in sensor.out.read_text(), sensor.out.read_text()
+    assert sensor.logged("error_from_monitor", code="NOT_PAIRED") == []
