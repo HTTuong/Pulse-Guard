@@ -12,3 +12,6 @@ class Settings(BaseSettings):
     # Signs staff tokens. No default: the backend refuses to start without one (create_app).
     jwt_secret: str | None = None
     token_hours: int = 8
+    # Seconds between two rounds of the watchdog that raises technical alarms (REQ-ALM-05,
+    # d254). 0 turns it off; tests that drive the clock call alarms.watchdog.sweep themselves.
+    watchdog_seconds: float = 1.0

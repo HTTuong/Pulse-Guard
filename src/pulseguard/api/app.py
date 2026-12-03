@@ -1,5 +1,10 @@
 """Application factory. Tests build the app with their own engine and clock."""
 
+import asyncio
+import contextlib
+import logging
+from collections.abc import AsyncIterator
+
 from fastapi import FastAPI
 from sqlalchemy import Engine
 
@@ -7,6 +12,7 @@ from pulseguard import errors
 from pulseguard.access.router import router as access_router
 from pulseguard.access.tokens import MIN_SECRET_LENGTH
 from pulseguard.alarms.router import router as alarms_router
+from pulseguard.alarms.watchdog import sweep
 from pulseguard.api import health
 from pulseguard.clock import Clock, SystemClock
 from pulseguard.config import Settings
@@ -17,6 +23,40 @@ from pulseguard.measurements.router import router as history_router
 from pulseguard.sessions.router import router as sessions_router
 
 API_PREFIX = "/api/v1"
+log = logging.getLogger("pulseguard.watchdog")
+
+
+def watchdog_round(app: FastAPI) -> int:
+    with app.state.sessionmaker() as db:
+        changed = sweep(db, app.state.clock.now())
+        db.commit()
+    return changed
+
+
+async def run_watchdog(app: FastAPI, every: float) -> None:
+    """Silence has no request of its own, so it is looked for on a timer (REQ-ALM-05). A round
+    that fails is logged and the next one runs: one bad round must not end alarm detection."""
+    while True:
+        try:
+            changed = await asyncio.to_thread(watchdog_round, app)
+            if changed:
+                log.info("technical alarms changed: %s", changed)
+        except Exception:
+            log.exception("watchdog round failed")
+        await asyncio.sleep(every)
+
+
+@contextlib.asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    every = app.state.settings.watchdog_seconds
+    task = asyncio.create_task(run_watchdog(app, every)) if every > 0 else None
+    try:
+        yield
+    finally:
+        if task is not None:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
 
 
 def create_app(
@@ -33,6 +73,7 @@ def create_app(
         title="PulseGuard API",
         version="0.1.0",
         summary="Simulated ward monitoring system for practising testing. Not a medical device.",
+        lifespan=lifespan,
     )
     app.state.settings = settings
     app.state.engine = engine or make_engine(settings.database_url, settings.db_check_timeout)
