@@ -119,11 +119,24 @@ def test_a_killed_monitor_is_shown_lost_and_after_its_restart_nothing_is_missing
     assert 10 <= time.monotonic() - killed <= 15 + 5 + 2
     assert system.connections(bed)["SN-PO-0003"] == "LOST"  # follows its monitor
 
+    # REQ-ALM-05 (d254): one HIGH alarm for the monitor, none for the sensor it took with it.
+    (lost,) = eventually(lambda: system.technical(bed, "MONITOR_LOST", bed.monitor), 10,
+                         "MONITOR_LOST raised")  # fmt: skip
+    assert (lost["priority"], lost["state"]) == ("HIGH", "ACTIVE")
+    assert system.technical(bed, "SENSOR_LOST", "SN-PO-0003") == []
+
     monitor.start()
     eventually(lambda: system.connections(bed)[bed.monitor] == "CONNECTED", 15, "monitor back")
     assert sensor.wait(timeout=90) == 0
     eventually(lambda: all_stored(system, bed, 40), 20, "everything stored")
     assert_no_reading_lost(system, bed, 40)
+
+    # Back for 15 s: a HIGH alarm latches (REQ-ALM-04) until a nurse acknowledges it.
+    eventually(lambda: system.technical(bed, "MONITOR_LOST", bed.monitor)[0]["condition_cleared"],
+               30, "MONITOR_LOST cleared")  # fmt: skip
+    system.call("nurse", "POST", f"/alarms/{lost['id']}/acknowledge")
+    (done,) = system.technical(bed, "MONITOR_LOST", bed.monitor)
+    assert (done["state"], done["resolution"]) == ("RESOLVED", "ACKNOWLEDGED_AFTER_CLEAR")
 
 
 # ---- step 9: the sensor restarts (F-10) ----------------------------------------------------
@@ -142,6 +155,30 @@ def test_a_restarted_sensor_goes_on_from_its_stored_seq_and_every_reading_is_kep
     assert_no_reading_lost(system, bed, 16)
     monitor = system.monitor(bed)
     assert monitor.logged("seq_conflict") == []
+
+
+# ---- step 9 as it happened in d251: frames arrive, nothing is stored (F-10, d254) -----------
+
+
+def test_a_sensor_whose_every_reading_is_refused_raises_sensor_lost_though_connected(
+    system: System,
+) -> None:
+    """What the ward could not see in d251: the sensor CONNECTED, its frames refused, no data.
+    REQ-ALM-05 counts stored data, so this is SENSOR_LOST (d254)."""
+    bed = system.equipped_bed(6, {"SN-PO-0006": "PULSE_OXIMETER"})
+    started(system, bed)
+    # As in d251, the second run is shorter than the first: every seq it uses is already held
+    # with other content. (A longer one gets past the old seqs and is stored again: the first
+    # draft of this test ran 5 s then 60 s, and SENSOR_LOST never came.)
+    first = system.sensor(bed, "SN-PO-0006", "normal", seconds=40).start()
+    assert first.wait(timeout=90) == 0
+    again = system.sensor(bed, "SN-PO-0006", "normal", seconds=35, seed=2, state=False).start()
+    eventually(lambda: again.logged("refused", code="SEQ_CONFLICT"), 15, "readings refused")
+    (lost,) = eventually(lambda: system.technical(bed, "SENSOR_LOST", "SN-PO-0006"), 25,
+                         "SENSOR_LOST raised")  # fmt: skip
+    assert lost["priority"] == "MEDIUM"
+    assert system.connections(bed)["SN-PO-0006"] == "CONNECTED"  # the connection looks fine
+    again.kill()
 
 
 # ---- step 13: discharge while a sensor is away (F-11) ---------------------------------------

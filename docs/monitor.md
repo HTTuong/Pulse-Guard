@@ -69,5 +69,4 @@ A connection's cleanup does everything that matters (cancel its tasks, write SEN
 
 ## Not here yet
 
-- Technical alarms SENSOR_LOST and MONITOR_LOST (REQ-ALM-05): the backend now knows the connection status they are built on, but raises no alarm yet.
 - Two connections for the same serial are both accepted. What the monitor should do is not in the protocol yet.

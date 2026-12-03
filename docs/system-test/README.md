@@ -11,7 +11,7 @@ The whole system as separate processes, driven only through what a user or a dev
 
 ```bash
 export PULSEGUARD_TEST_ADMIN_URL=postgresql+psycopg://postgres@127.0.0.1:5433/postgres
-PULSEGUARD_SYSTEM_TESTS=1 pytest tests/system -q      # about 3 minutes; skipped without the flag
+PULSEGUARD_SYSTEM_TESTS=1 pytest tests/system -q      # about 5 minutes; skipped without the flag
 ```
 
 Each test gets a new database, migrated with `alembic upgrade head` and filled with the CLI, a backend on a free port, its own patient monitor and simulators. When a test fails, the report ends with the last lines each process wrote, because the cause is usually in another process than the test.
@@ -29,7 +29,8 @@ Each test gets a new database, migrated with `alembic upgrade head` and filled w
 |---|---|---|
 | Tachycardia raises a PR alarm, a nurse acknowledges it, discharge frees the devices | 5 to 8, 12 | REQ-ALM-01 to 03, REQ-CON-05, REQ-DEV-03; R-ALM-01 |
 | A backend outage loses no reading, and the backlog arrives in order | 10 | REQ-CON-03; R-REC-01 |
-| A killed monitor is shown LOST, and after its restart nothing is missing | 11 | REQ-CON-02, REQ-CON-04, REQ-CON-05; R-REC-01 |
+| A killed monitor is shown LOST, raises MONITOR_LOST and no SENSOR_LOST; after its restart nothing is missing and the alarm latches until acknowledged | 11 | REQ-CON-02, REQ-CON-04, REQ-CON-05, REQ-ALM-05, REQ-ALM-04; R-REC-01, R-REC-03 |
+| A sensor whose every reading is refused raises SENSOR_LOST while shown CONNECTED (d251 step 9 as it happened) | 9 | REQ-ALM-05; R-STALE-01, F-10 |
 | A restarted sensor goes on from its stored `seq` | 9 | P-14, REQ-MEA-03; R-ORD-04, F-10 |
 | A sensor away at discharge still delivers what it measured before it | 13 | REQ-CON-03, P-10; F-11 (pinned in d252, fixed and flipped in d253) |
 

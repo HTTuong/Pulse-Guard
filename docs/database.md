@@ -56,6 +56,7 @@ Time ranges are half open, `[from, to)`: a stay or assignment that ends at 10:00
 - Revision `0002` allows a bed stay that ends at the moment it starts, after F-01 in `findings.md`.
 - Revision `0003` does the same for device assignments, after F-02.
 - Revision `0004` adds `alarm_engine_state`, see Decisions.
+- Revision `0006` puts the device into `alarm_one_open_per_condition_uq`, with NULLS NOT DISTINCT, so two sensors of one session can both be lost while a physiological alarm stays one per session and code (d254).
 - Revision `0005` adds `device_status_event` (primary key monitor and `event_seq`, so a resent event is found, not stored again; a reason only on SENSOR_LOST, checked by the database) and `device_connection.reported_by`, the monitor whose event set a sensor's row (d250).
 - `tests/test_migrations.py` runs on every test run: upgrade creates exactly the 17 tables, the 31 checks of `db/schema-checks.sql` pass on the migrated database, and downgrade to base removes every table and type so that upgrade works again.
 

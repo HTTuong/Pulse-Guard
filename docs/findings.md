@@ -179,3 +179,12 @@ Defects and surprises found while building and testing, with the evidence and wh
 - The first run of the automated system tests failed: "all 140 readings stored" saw 50 of 70 per parameter. The sensor's own summary said 140 stored. The backend was right; the harness read one page of `GET /sessions/{id}/measurements`, which pages at 50 by default (api.md). The harness now follows `next_cursor`.
 - The same 50 showed up in the manual session of d251 (`trend PR` printed "50 points" after 86 s of readings), and I did not notice, because the counts I recorded came from the database. A number that is a round default is worth a second look.
 - The F-11 test is pinned, not red: the suite stays green, and the test fails with "F-11 looks FIXED" when the fix lands (d253).
+
+## Note: what the technical alarms of d254 found on the way
+
+Found while building, before any commit, so not numbered findings; kept because each one changed the design.
+
+- **SENSOR_LOST counts stored data, not frames.** Decided from F-10: the alarm had to catch a sensor that is connected and sends, while nothing is stored. The system test now runs d251's step 9 again (a restarted sensor without `--state`) and gets SENSOR_LOST with the sensor shown CONNECTED.
+- **A race between two clocks, found only by the system test.** The last reading of a sensor is measured about a second before the monitor's last call that carries it. When the monitor died, the sensor's 15 s were up first, and a sweep in that second raised SENSOR_LOST for a silence that was the monitor's. The unit rules and the database tests passed; the killed-monitor system test failed. The rule now: a sensor's silence is its own only if the monitor called after the sensor's 15 s were up. A database test sets up the exact second (`test_a_sensor_silent_just_before_its_monitor_waits_to_see_whose_silence_it_is`) and failed before the change.
+- **My first system test of F-10 could not fail the way it should.** It ran the first sensor for 5 s and the restarted one for 60 s. Only the first 10 seqs were taken; from seq 11 the restarted sensor's readings were new and stored, so there was data and no alarm. d251 had a long first run and a short second one. A test that reproduces a bug has to reproduce its conditions, not its name.
+- **An assert that could not fail.** A first draft of a database test compared a value with itself (`x == ""[:0] + x`). Ten mutants of the rules and the watchdog, one at a time, each failed at least one test (`tests/alarms`); that assert would not have.

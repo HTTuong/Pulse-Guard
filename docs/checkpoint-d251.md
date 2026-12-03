@@ -52,8 +52,8 @@ Of 40 requirements: 30 built and tested (2 of them broken in one case), 1 partly
 | Lesson | Content |
 |---|---|
 | d252 | Done: system test harness (`tests/system/`, 5 tests, 4 of 4 mutants caught), F-10 fixed in the simulator, `openapi.yaml` checked against the app (F-09 marked, F-08 corrected) |
-| d253 | F-11 and F-09 fixed, each with a test that failed first |
-| d254 | Technical alarms SENSOR_LOST and MONITOR_LOST (REQ-ALM-05), driven by stored readings, not frames (F-10) |
+| d253 | Done: F-11 fixed in three places (backend, monitor, sensor; the third found by the system test), F-09 fixed with `GET /units` |
+| d254 | Done: technical alarms SENSOR_LOST and MONITOR_LOST (REQ-ALM-05) from stored data; migration 0006; watchdog in the backend; 10 of 10 mutants caught |
 | d255 | API tests against `openapi.yaml`, as planned in d250 |
 | d256, d257 | Central view (VIEW-01, VIEW-02, VIEW-04), then the move between beds (SES-04) |
 | d258, d259 | Protocol test suite by rule id, as planned in `protocol.md` |

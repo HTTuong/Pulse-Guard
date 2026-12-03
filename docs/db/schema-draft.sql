@@ -217,7 +217,7 @@ CREATE TABLE alarm (
   acknowledged_at    timestamptz,
   acknowledged_by    uuid REFERENCES app_user(id),
   resolved_at        timestamptz,
-  resolution         text,  -- ACKNOWLEDGED_AFTER_CLEAR, AUTO_RESOLVED, DATA_BACK, DISCHARGED
+  resolution         text,  -- ACKNOWLEDGED_AFTER_CLEAR, AUTO_RESOLVED, DATA_BACK, DISCHARGED, DEVICE_UNASSIGNED
   CONSTRAINT alarm_kind_fields_ck CHECK (
     (kind = 'PHYSIOLOGICAL' AND parameter IS NOT NULL) OR
     (kind = 'TECHNICAL' AND device_id IS NOT NULL)),
@@ -228,7 +228,8 @@ CREATE TABLE alarm (
   CONSTRAINT alarm_ack_pair_ck CHECK ((acknowledged_at IS NULL) = (acknowledged_by IS NULL))
 );
 -- REQ-ALM-02: one alarm per condition while it is not resolved (R-ALM-04).
-CREATE UNIQUE INDEX alarm_one_open_per_condition_uq ON alarm (session_id, code) WHERE state <> 'RESOLVED';
+-- Since migration 0006 (d254) the device is part of the key, so two sensors can both be lost.
+CREATE UNIQUE INDEX alarm_one_open_per_condition_uq ON alarm (session_id, code, device_id) NULLS NOT DISTINCT WHERE state <> 'RESOLVED';
 CREATE INDEX alarm_open_idx ON alarm (priority DESC, started_at, id) WHERE state <> 'RESOLVED';
 
 CREATE TABLE alarm_event (

@@ -88,7 +88,8 @@ Errors use Problem Details (RFC 9457), content type `application/problem+json`. 
 - `GET /sessions/{id}/limits` returns the session's limits; admission writes the defaults.
 - Engine changes are timed by the measured time of the reading that caused them; changes made by people are timed by the server clock.
 - `GET /auth/me` returns the caller's id, role and units. Admins create users with `POST /users` and change them with `PATCH /users/{id}` (active, role, units); an admin may not deactivate or demote themselves (409 `SELF_LOCKOUT`).
-- Not built yet: changing limits (REQ-ALM-06), escalation after 120 s (REQ-ALM-07), technical alarms (REQ-ALM-05: the connection status they need exists since d250) and the list of open alarms for the central view.
+- Technical alarms (REQ-ALM-05, d254): `kind` TECHNICAL, `code` SENSOR_LOST (MEDIUM) or MONITOR_LOST (HIGH), with `device_id`. Raised when a device of an open session has no stored data for 15 s, dated when the 15 s were up: for a sensor its newest reading in the session by measured time, for a monitor its newest call. Resolved (`resolution` DATA_BACK) after 15 s of continuous data, readings no more than 3 s apart; MONITOR_LOST latches like any HIGH alarm and needs an acknowledgement. A sensor whose monitor has not called since its own 15 s were up gets no alarm of its own: the monitor's alarm says it. A device taken out of the session ends its alarm (`resolution` DEVICE_UNASSIGNED). The backend looks for silence about once a second (`PULSEGUARD_WATCHDOG_SECONDS`, 0 turns it off).
+- Not built yet: changing limits (REQ-ALM-06), escalation after 120 s (REQ-ALM-07) and the list of open alarms for the central view.
 
 ## Who may call what
 

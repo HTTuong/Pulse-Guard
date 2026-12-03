@@ -289,8 +289,12 @@ class System:
             )  # fmt: skip
         return self.processes[name]
 
-    def sensor(self, bed: Bed, serial: str, scenario: str, seconds: int, seed: int = 1) -> Process:
-        """A new run of the simulator; its seq state file is kept between runs (P-14, F-10)."""
+    def sensor(
+        self, bed: Bed, serial: str, scenario: str, seconds: int, seed: int = 1,
+        state: bool = True,
+    ) -> Process:  # fmt: skip
+        """A new run of the simulator; its seq state file is kept between runs (P-14, F-10).
+        state=False starts it as d251 did: from seq 1 again."""
         run = sum(1 for name in self.processes if name.startswith(f"sensor-{serial}"))
         process = Process(
             f"sensor-{serial}-{run + 1}",
@@ -298,7 +302,7 @@ class System:
              f"127.0.0.1:{bed.monitor_port}", "--device", serial,
              "--device-type", bed.sensors[serial], "--scenario", scenario,
              "--seconds", str(seconds), "--seed", str(seed),
-             "--state", str(self.workdir / f"{serial}.seq.json")],
+             *(["--state", str(self.workdir / f"{serial}.seq.json")] if state else [])],
             self.env(), self.workdir,
         )  # fmt: skip
         self.processes[process.name] = process
@@ -328,6 +332,10 @@ class System:
                 break
         assert all("seq" in item for item in items), "downsampled: widen max_points"
         return items
+
+    def technical(self, bed: Bed, code: str, serial: str) -> list[dict[str, Any]]:
+        return [a for a in self.alarms(bed)
+                if a["code"] == code and a["device_id"] == bed.device_ids[serial]]  # fmt: skip
 
     def alarms(self, bed: Bed) -> list[dict[str, Any]]:
         now = datetime.now(UTC)
