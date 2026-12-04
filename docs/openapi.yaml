@@ -94,6 +94,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/UserInput" }
       responses:
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "201":
           description: Created
           content:
@@ -121,6 +122,7 @@ paths:
                 role: { $ref: "#/components/schemas/Role" }
                 unit_codes: { type: array, items: { type: string } }
       responses:
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "200":
           description: Changed
           content:
@@ -135,6 +137,7 @@ paths:
       tags: [admin]
       summary: Units the caller works on (all units for an admin)
       responses:
+        "403": { $ref: "#/components/responses/Forbidden" }
         "200":
           description: Units with their beds
           content:
@@ -163,6 +166,7 @@ paths:
                 min_value: { type: number }
                 max_value: { type: number }
       responses:
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "200": { description: Saved }
         "400": { $ref: "#/components/responses/BadRequest" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -177,6 +181,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/PatientInput" }
       responses:
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "201":
           description: Created
           content:
@@ -197,6 +202,7 @@ paths:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Cursor"
       responses:
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "200":
           description: One page, newest admission first; closed sessions only within 6 days of discharge
           content:
@@ -224,6 +230,7 @@ paths:
                 patient_id: { type: string, format: uuid }
                 bed_id: { type: string, format: uuid }
       responses:
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "201":
           description: Session opened with the default limits
           content:
@@ -240,6 +247,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/SessionId"
       responses:
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "200":
           description: The session
           content:
@@ -255,6 +263,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/SessionId"
       responses:
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "200":
           description: Closed session
           content:
@@ -282,6 +291,7 @@ paths:
               properties:
                 bed_id: { type: string, format: uuid }
       responses:
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "200":
           description: Session in its new bed
           content:
@@ -309,6 +319,7 @@ paths:
               properties:
                 device_id: { type: string, format: uuid }
       responses:
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "201":
           description: Assigned
           content:
@@ -327,6 +338,7 @@ paths:
         - $ref: "#/components/parameters/SessionId"
         - $ref: "#/components/parameters/DeviceId"
       responses:
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "204": { description: Unassigned }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -337,6 +349,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/SessionId"
       responses:
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "200":
           description: Limits
           content:
@@ -361,6 +374,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/LimitsInput" }
       responses:
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "200":
           description: New limits, applied to new readings at once
           content:
@@ -387,6 +401,7 @@ paths:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Cursor"
       responses:
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "200":
           description: Raw readings or buckets, oldest first by measured time; buckets come in one response and are not paginated
           content:
@@ -422,6 +437,7 @@ paths:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Cursor"
       responses:
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "200":
           description: Alarms that started before `to` and were not resolved before `from`, by start time
           content:
@@ -446,6 +462,7 @@ paths:
       parameters:
         - { name: unit_id, in: query, schema: { type: string, format: uuid } }
       responses:
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "200":
           description: Overview at server_time
           content:
@@ -462,6 +479,8 @@ paths:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Cursor"
       responses:
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "200":
           description: One page ordered by serial
           content:
@@ -488,6 +507,7 @@ paths:
                 serial: { type: string, pattern: "^[A-Z0-9-]{3,40}$" }
                 kind: { $ref: "#/components/schemas/DeviceKind" }
       responses:
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "201":
           description: Registered as AVAILABLE; a patient monitor's credential is returned once
           content:
@@ -496,7 +516,7 @@ paths:
                 allOf:
                   - $ref: "#/components/schemas/Device"
                   - properties:
-                      credential: { type: string, description: Only for PATIENT_MONITOR, shown once }
+                      credential: { type: [string, "null"], description: "A patient monitor's credential, shown once; null for a sensor" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
@@ -508,6 +528,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/DeviceId"
       responses:
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "200":
           description: Retired
           content:
@@ -528,6 +549,7 @@ paths:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Cursor"
       responses:
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "200":
           description: One page
           content:
@@ -546,6 +568,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/AlarmId"
       responses:
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "200":
           description: The alarm
           content:
@@ -565,6 +588,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/AlarmId"
       responses:
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "200":
           description: ACKNOWLEDGED, or RESOLVED when the condition had already cleared
           content:
@@ -581,6 +605,7 @@ paths:
         - deviceToken: []
       x-requirements: [REQ-DEV-05]
       responses:
+        "403": { $ref: "#/components/responses/Forbidden" }
         "200":
           description: Pairings, and recent unpairings with their time
           content:
@@ -594,10 +619,10 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [serial, pairing]
+                      required: [serial]
+                      description: The monitor names the pairing itself (serial@monitor); the backend has no id for it (d250, d255)
                       properties:
                         serial: { type: string }
-                        pairing: { type: string }
                   unpaired:
                     type: array
                     items:
@@ -620,6 +645,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/IngestBatch" }
       responses:
+        "403": { $ref: "#/components/responses/Forbidden" }
         "200":
           description: Outcome per item; a refused item is final and must not be sent again
           content:
@@ -744,21 +770,26 @@ components:
               label: { type: string }
               occupied: { type: boolean }
     PatientInput:
+      # Unknown fields refused by unevaluatedProperties, not additionalProperties: the latter
+      # also refused the `id` that Patient adds through allOf (d255).
       type: object
       required: [mrn, given_name, family_name]
-      additionalProperties: false
+      unevaluatedProperties: false
       properties:
         mrn: { type: string, pattern: "^TEST-[0-9]{4,10}$", description: Synthetic record numbers only (REQ-NFR-04) }
         given_name: { type: string, minLength: 1, maxLength: 100 }
         family_name: { type: string, minLength: 1, maxLength: 100 }
         birth_year: { type: integer, minimum: 1900, maximum: 2100 }
     Patient:
-      allOf:
-        - $ref: "#/components/schemas/PatientInput"
-        - type: object
-          required: [id]
-          properties:
-            id: { type: string, format: uuid }
+      type: object
+      required: [id, mrn, given_name, family_name]
+      unevaluatedProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        mrn: { type: string }
+        given_name: { type: string }
+        family_name: { type: string }
+        birth_year: { type: [integer, "null"] }
     Session:
       type: object
       required: [id, patient, status, unit_id, bed_id, admitted_at, devices]
@@ -816,14 +847,17 @@ components:
         medium_high: { type: [number, "null"] }
         high_high: { type: [number, "null"] }
     Limits:
-      allOf:
-        - $ref: "#/components/schemas/LimitsInput"
-        - type: object
-          required: [parameter, changed_at]
-          properties:
-            parameter: { $ref: "#/components/schemas/Parameter" }
-            changed_at: { $ref: "#/components/schemas/Instant" }
-            changed_by: { type: [string, "null"], format: uuid }
+      type: object
+      required: [parameter, high_low, medium_low, medium_high, high_high, changed_at]
+      unevaluatedProperties: false
+      properties:
+        parameter: { $ref: "#/components/schemas/Parameter" }
+        high_low: { type: [number, "null"] }
+        medium_low: { type: [number, "null"] }
+        medium_high: { type: [number, "null"] }
+        high_high: { type: [number, "null"] }
+        changed_at: { $ref: "#/components/schemas/Instant" }
+        changed_by: { type: [string, "null"], format: uuid }
     Measurement:
       type: object
       required: [seq, device_id, serial, parameter, value, measured_at]
@@ -863,7 +897,7 @@ components:
         acknowledged_at: { oneOf: [{ $ref: "#/components/schemas/Instant" }, { type: "null" }] }
         acknowledged_by: { type: [string, "null"], format: uuid }
         resolved_at: { oneOf: [{ $ref: "#/components/schemas/Instant" }, { type: "null" }] }
-        resolution: { enum: [ACKNOWLEDGED_AFTER_CLEAR, AUTO_RESOLVED, DATA_BACK, DISCHARGED, null] }
+        resolution: { enum: [ACKNOWLEDGED_AFTER_CLEAR, AUTO_RESOLVED, DATA_BACK, DISCHARGED, DEVICE_UNASSIGNED, null] }
     AlarmEvent:
       type: object
       required: [at, to_state, priority, reason]

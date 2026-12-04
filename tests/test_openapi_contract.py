@@ -89,3 +89,11 @@ def test_every_enum_the_code_declares_is_an_enum_of_the_spec_with_the_same_value
     in_spec = set(enum_sets(SPEC["components"]))
     in_code = set(enum_sets(generated["components"]))
     assert in_code - in_spec == set()
+
+
+def test_the_spec_itself_is_valid_openapi_3_1() -> None:
+    """d255 found a description with a comma that YAML split into a property named
+    `shown once`; a valid spec is the floor under every other check here."""
+    from openapi_spec_validator import validate
+
+    validate(SPEC)
