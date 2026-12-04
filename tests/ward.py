@@ -1,11 +1,14 @@
 """A ward with fixed fake data, and a client that acts as a chosen user. The `ward` fixture is
 registered in tests/conftest.py so every test package can use it."""
 
+import os
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import timedelta
+from pathlib import Path
 
+import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -17,6 +20,26 @@ from pulseguard.access.actor import Actor, Role, current_actor
 from pulseguard.api.app import create_app
 from pulseguard.db import make_engine, make_sessionmaker
 from tests.conftest import TEST_JWT_SECRET, FakeClock
+from tests.contract import Contract
+
+CONTRACT = Contract.load(Path(__file__).resolve().parent.parent / "docs" / "openapi.yaml")
+CONTRACT_LOG = os.environ.get("PULSEGUARD_CONTRACT_LOG")  # record instead of failing (d255)
+
+
+def check_contract(response: httpx.Response) -> None:
+    """Every answer a test gets is checked against openapi.yaml (tests/contract.py, d255)."""
+    response.read()
+    request = response.request
+    media = response.headers.get("content-type", "")
+    problems = CONTRACT.check(
+        request.method, request.url.path, response.status_code, media, response.content
+    )
+    if problems and CONTRACT_LOG:
+        with open(CONTRACT_LOG, "a", encoding="utf-8") as log:
+            log.writelines(f"{problem}\n" for problem in problems)
+    elif problems:
+        raise AssertionError("answer does not match docs/openapi.yaml: " + "; ".join(problems))
+
 
 W1 = uuid.UUID("10000000-0000-0000-0000-000000000001")
 W2 = uuid.UUID("10000000-0000-0000-0000-000000000002")
@@ -70,7 +93,9 @@ class Ward:
             self.app.dependency_overrides.pop(current_actor, None)
         else:
             self.app.dependency_overrides[current_actor] = lambda: actor
-        return TestClient(self.app, raise_server_exceptions=False)
+        client = TestClient(self.app, raise_server_exceptions=False)
+        client.event_hooks = {"request": [], "response": [check_contract]}
+        return client
 
     def sessions(self) -> Session:
         """A database session for calling module functions directly."""
