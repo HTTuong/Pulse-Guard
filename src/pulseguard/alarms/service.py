@@ -205,22 +205,26 @@ def wire(at: datetime | None) -> str | None:
 
 
 def alarm_out(alarm: Alarm) -> AlarmOut:
-    return AlarmOut(
-        id=alarm.id,
-        session_id=alarm.session_id,
-        kind=alarm.kind,
-        code=alarm.code,
-        parameter=alarm.parameter,
-        device_id=alarm.device_id,
-        priority=alarm.priority,
-        state=alarm.state,
-        condition_cleared=alarm.condition_cleared,
-        escalated=alarm.escalated,
-        started_at=to_wire(alarm.started_at),
-        acknowledged_at=wire(alarm.acknowledged_at),
-        acknowledged_by=alarm.acknowledged_by,
-        resolved_at=wire(alarm.resolved_at),
-        resolution=alarm.resolution,
+    """Validated, not just built: a value the database holds that the API does not allow (an
+    unknown resolution, say) fails here instead of reaching a client (d255)."""
+    return AlarmOut.model_validate(
+        {
+            "id": alarm.id,
+            "session_id": alarm.session_id,
+            "kind": alarm.kind,
+            "code": alarm.code,
+            "parameter": alarm.parameter,
+            "device_id": alarm.device_id,
+            "priority": alarm.priority,
+            "state": alarm.state,
+            "condition_cleared": alarm.condition_cleared,
+            "escalated": alarm.escalated,
+            "started_at": to_wire(alarm.started_at),
+            "acknowledged_at": wire(alarm.acknowledged_at),
+            "acknowledged_by": alarm.acknowledged_by,
+            "resolved_at": wire(alarm.resolved_at),
+            "resolution": alarm.resolution,
+        }
     )
 
 
@@ -239,14 +243,16 @@ def get_alarm(db: Session, actor: Actor, alarm_id: uuid.UUID) -> AlarmWithHistor
         select(AlarmEvent).where(AlarmEvent.alarm_id == alarm.id).order_by(AlarmEvent.id)
     )
     history = [
-        AlarmEventOut(
-            at=to_wire(e.at),
-            from_state=e.from_state,
-            to_state=e.to_state,
-            priority=e.priority,
-            by_user=e.by_user,
-            reason=e.reason,
-        )
+        AlarmEventOut.model_validate(
+            {
+                "at": to_wire(e.at),
+                "from_state": e.from_state,
+                "to_state": e.to_state,
+                "priority": e.priority,
+                "by_user": e.by_user,
+                "reason": e.reason,
+            }
+        )  # fmt: skip
         for e in events
     ]
     return AlarmWithHistory(**alarm_out(alarm).model_dump(), history=history)
