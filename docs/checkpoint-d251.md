@@ -55,6 +55,7 @@ Of 40 requirements: 30 built and tested (2 of them broken in one case), 1 partly
 | d253 | Done: F-11 fixed in three places (backend, monitor, sensor; the third found by the system test), F-09 fixed with `GET /units` |
 | d254 | Done: technical alarms SENSOR_LOST and MONITOR_LOST (REQ-ALM-05) from stored data; migration 0006; watchdog in the backend; 10 of 10 mutants caught |
 | d255 | Done: every API answer in the tests checked against `openapi.yaml` (`tests/contract.py`); the first run found 1191 mismatches of 25 kinds (F-12), all fixed; 9 of 9 mutants caught |
-| d256, d257 | Central view (VIEW-01, VIEW-02, VIEW-04), then the move between beds (SES-04) |
+| d256 | Done: the central view's API, `GET /overview`, `GET /alarms`, `GET /sessions` (VIEW-01, VIEW-02, the listing part of SES-05); VIEW-04 is the client's part and waits for a client. 23 of 26 mutants caught, the 3 others cannot change behaviour today (findings, d256 note) |
+| d257 | The move between beds (SES-04); its tests must include `GET /sessions` by unit after a move (the third d256 survivor) |
 | d258, d259 | Protocol test suite by rule id, as planned in `protocol.md` |
 | After | Robot Framework system tests, fault injection at scale (NFR-01, NFR-02), Playwright, CI |

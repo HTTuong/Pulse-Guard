@@ -93,7 +93,16 @@ Errors use Problem Details (RFC 9457), content type `application/problem+json`. 
 - Engine changes are timed by the measured time of the reading that caused them; changes made by people are timed by the server clock.
 - `GET /auth/me` returns the caller's id, role and units. Admins create users with `POST /users` and change them with `PATCH /users/{id}` (active, role, units); an admin may not deactivate or demote themselves (409 `SELF_LOCKOUT`).
 - Technical alarms (REQ-ALM-05, d254): `kind` TECHNICAL, `code` SENSOR_LOST (MEDIUM) or MONITOR_LOST (HIGH), with `device_id`. Raised when a device of an open session has no stored data for 15 s, dated when the 15 s were up: for a sensor its newest reading in the session by measured time, for a monitor its newest call. Resolved (`resolution` DATA_BACK) after 15 s of continuous data, readings no more than 3 s apart; MONITOR_LOST latches like any HIGH alarm and needs an acknowledgement. A sensor whose monitor has not called since its own 15 s were up gets no alarm of its own: the monitor's alarm says it. A device taken out of the session ends its alarm (`resolution` DEVICE_UNASSIGNED). The backend looks for silence about once a second (`PULSEGUARD_WATCHDOG_SECONDS`, 0 turns it off).
-- Not built yet: changing limits (REQ-ALM-06), escalation after 120 s (REQ-ALM-07) and the list of open alarms for the central view.
+- Not built yet: changing limits (REQ-ALM-06) and escalation after 120 s (REQ-ALM-07).
+
+## Central view (d256)
+
+- `GET /overview` (nurses, physicians): every open session of the caller's units, by unit code and then bed in reading order, with the patient, the devices and their connection, the open alarms, and one entry for each of PR, SPO2 and RR. Not paginated: one snapshot at `server_time`.
+- A value is `stale` when it is more than 15 s older than `server_time`, or was never measured (REQ-VIEW-01); exactly 15 s is still current. Age is judged by the server's clock, never by the client's against `measured_at`. A client with no answer for 10 s shows every value as not current (REQ-VIEW-04, the client's part; no client exists yet).
+- Each entry lists the `alarm_ids` to show next to it (REQ-VIEW-02): its own physiological alarms, SENSOR_LOST of a sensor that measures it (a pulse oximeter: PR and SPO2), and MONITOR_LOST, which affects every parameter, because every reading passes the monitor.
+- `GET /alarms`: the open alarms (ACTIVE, ACKNOWLEDGED) of open sessions of the caller's units, HIGH before MEDIUM, then oldest first, then id; the overview's `open_alarms` use the same order. `state` filters to one of the two; RESOLVED is 400. The list changes while it is read, so a central view reads it in one page.
+- `GET /sessions`: open sessions and those closed less than 6 days ago (REQ-SES-05; at exactly 6 days a session is no longer listed), newest admission first, then id. A session belongs to the unit of its newest bed stay.
+- `unit_id` narrows each of the three to one unit; a unit the caller does not work on is 403, whether or not it exists.
 
 ## Who may call what
 
@@ -110,4 +119,4 @@ Errors use Problem Details (RFC 9457), content type `application/problem+json`. 
 | `/auth/me` | Yes | Yes | Yes | Yes | No |
 | `/ingest/*` | No | No | No | No | Own serial |
 
-This table is the input for the role by endpoint matrix test, as in Project 2 (group G there): `tests/access/test_matrix.py` checks 19 routes for 7 callers (5 staff, no token, a monitor's credential), and that no refused request changed anything. Patients and devices belong to no unit, so any nurse may register a patient or list devices.
+This table is the input for the role by endpoint matrix test, as in Project 2 (group G there): `tests/access/test_matrix.py` checks 23 routes for 7 callers (5 staff, no token, a monitor's credential), and that no refused request changed anything. Patients and devices belong to no unit, so any nurse may register a patient or list devices.

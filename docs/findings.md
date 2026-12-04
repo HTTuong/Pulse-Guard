@@ -202,3 +202,14 @@ Found while building, before any commit, so not numbered findings; kept because 
 - Why the tests missed it: they assert what the test is about (a status, a field) and nothing about the rest of the answer. The spec was checked for being valid OpenAPI and for its enums, never against an answer.
 - Status: fixed in d255; the full suite runs with the check on and fails on any mismatch. The check is stricter than the spec on one point: a field the spec does not declare fails it (the spec stays open for clients; the server sends only what is written). That strict mode found no further field.
 - Mutants: 9 changes to code or spec, one at a time; each failed a test with the contract message. One first survived because I ran it against `tests/sessions`, which never reads a session's devices; against the tests that do (`tests/ingest/test_events.py`) it failed. Covered: a field added in the code (bed, alarm, a session device inside an `allOf`), a required field dropped, a field renamed or retyped in the spec, a status removed from the spec, an enum value removed.
+
+## Note: the central view, d256
+
+No numbered finding: the tests were written first and failed for the right reason (404 on all three routes, and the spec test saying three operations were neither served nor planned).
+
+- **Stale is judged by the server's clock.** `stale` is true when a value is more than 15 s older than `server_time`; 15 s exactly is current. A test pins both sides (15 s, 15 s plus 1 µs), and the system test saw a real sensor's last value turn stale between 15 and 16 s after it was measured. R-STALE-01 now has its API side: an old value is never sent as current. Its client side (REQ-VIEW-04) needs a client.
+- **My system test was a second early.** It read the last value as soon as the simulator exited, but the monitor forwards what it holds about a second later, so a newer value arrived after the test had read the "last" one. The test now waits for all 12 readings first. The same seam as F-10 and F-11: the sensor's end is not the backend's end.
+- **26 mutants, 23 caught.** The 3 that survived change nothing a user can see today:
+  - The overview and the alarm list ask for an open session and for a bed stay that has not ended. Discharge does both in one transaction, so either check alone gives the same answer; removing one survives. Kept as two layers on purpose, as in d243.
+  - `GET /sessions` places a session in the unit of its newest bed stay. Taking the first stay instead survives, because nobody can move a patient yet. d257 (SES-04) must test the list after a move.
+- One mutant was not a mutant: it called a function that does not exist, so it "failed" with a NameError. Replaced by one that builds the alarm cursor without the state filter, which the cursor test caught. A mutant that crashes proves nothing about the tests.
