@@ -4,6 +4,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from pulseguard.models import Measurement
@@ -16,7 +17,7 @@ def current_values(db: Session, session_id: uuid.UUID) -> dict[str, Measurement]
         select(Measurement)
         .where(Measurement.session_id == session_id)
         .order_by(Measurement.parameter, Measurement.measured_at.desc(), Measurement.id.desc())
-        .distinct(Measurement.parameter)
+        .ext(distinct_on(Measurement.parameter))
     )
     return {row.parameter: row for row in rows}
 
