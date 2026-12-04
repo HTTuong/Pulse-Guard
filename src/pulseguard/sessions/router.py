@@ -1,14 +1,15 @@
 """HTTP routes of the sessions module."""
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
-from pulseguard.access.actor import Actor, current_actor
+from pulseguard.access.actor import Actor, Role, current_actor
 from pulseguard.clock import Clock
 from pulseguard.db import get_db
+from pulseguard.paging import Filters
 from pulseguard.sessions import service
 from pulseguard.sessions.schemas import AdmissionInput, PatientInput, PatientOut, SessionOut
 
@@ -31,6 +32,22 @@ ClockDep = Annotated[Clock, Depends(clock_of)]
 @router.post("/patients", status_code=201, response_model=PatientOut)
 def create_patient(actor: ActorDep, db: DbDep, body: PatientInput) -> PatientOut:
     return service.create_patient(db, actor, body)
+
+
+@router.get("/sessions", response_model=service.SessionPage)
+def list_sessions(
+    actor: ActorDep,
+    db: DbDep,
+    clock: ClockDep,
+    unit_id: uuid.UUID | None = None,
+    status: Literal["OPEN", "CLOSED"] | None = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
+    cursor: str | None = None,
+) -> service.SessionPage:
+    actor.require_role(Role.NURSE, Role.PHYSICIAN)
+    units = actor.units_to_list(unit_id)
+    filters: Filters = {"unit_id": str(unit_id) if unit_id else None, "status": status}
+    return service.list_sessions(db, units, filters, status, limit, cursor, clock.now())
 
 
 @router.post("/sessions", status_code=201, response_model=SessionOut)

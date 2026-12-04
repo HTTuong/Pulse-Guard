@@ -39,6 +39,14 @@ class Actor:
         if unit_id not in self.unit_ids:
             raise forbidden("This belongs to a unit you do not work on")
 
+    def units_to_list(self, unit_id: uuid.UUID | None) -> frozenset[uuid.UUID]:
+        """The units a list covers: the one asked for, if the caller works on it (403 if not,
+        whether or not it exists), else all of the caller's units."""
+        if unit_id is None:
+            return self.unit_ids
+        self.require_unit(unit_id)
+        return frozenset({unit_id})
+
 
 # Exactly "Bearer", one space, a token without spaces. Project 2 accepted a second word after the
 # token (F-15 there); here anything else is refused.

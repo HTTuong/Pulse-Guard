@@ -3,9 +3,11 @@ existence (404), then permission (403), then state (409)."""
 
 import logging
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from pydantic import BaseModel
+from sqlalchemy import or_, select, tuple_
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -15,6 +17,7 @@ from pulseguard.clock import Clock, to_wire
 from pulseguard.devices import assignments, connections
 from pulseguard.errors import CONSTRAINT_CODES, ApiError, not_found
 from pulseguard.models import Bed, BedStay, Device, MonitoringSession, Patient
+from pulseguard.paging import Filters, decode_cursor, encode_cursor
 from pulseguard.sessions.schemas import (
     AdmissionInput,
     PatientInput,
@@ -23,6 +26,14 @@ from pulseguard.sessions.schemas import (
 )
 
 log = logging.getLogger(__name__)
+
+# REQ-SES-05: a closed session is listed while less than this has passed since discharge.
+LISTED_AFTER_DISCHARGE = timedelta(days=6)
+
+
+class SessionPage(BaseModel):
+    items: list[SessionOut]
+    next_cursor: str | None
 
 
 def conflict_from(error: IntegrityError) -> ApiError:
@@ -175,3 +186,53 @@ def discharge(db: Session, actor: Actor, clock: Clock, session_id: uuid.UUID) ->
     alarms.resolve_on_discharge(db, session.id, ended, actor.user_id)
     db.commit()
     return session_out(db, session, now)
+
+
+def list_sessions(
+    db: Session,
+    units: frozenset[uuid.UUID],
+    filters: Filters,
+    status: str | None,
+    limit: int,
+    cursor: str | None,
+    now: datetime,
+) -> SessionPage:
+    """Newest admission first, then id. A session belongs to the unit of its newest bed stay:
+    its bed now, or its last bed once closed."""
+    newest_stay = (
+        select(BedStay.session_id, BedStay.bed_id)
+        .ext(distinct_on(BedStay.session_id))
+        .order_by(BedStay.session_id, BedStay.from_at.desc())
+        .subquery()
+    )
+    query = (
+        select(MonitoringSession)
+        .join(newest_stay, newest_stay.c.session_id == MonitoringSession.id)
+        .join(Bed, Bed.id == newest_stay.c.bed_id)
+        .where(
+            Bed.unit_id.in_(units),
+            or_(
+                MonitoringSession.status == "OPEN",
+                MonitoringSession.discharged_at > now - LISTED_AFTER_DISCHARGE,
+            ),
+        )
+        .order_by(MonitoringSession.admitted_at.desc(), MonitoringSession.id.desc())
+    )
+    if status:
+        query = query.where(MonitoringSession.status == status)
+    if cursor:
+        after = decode_cursor(cursor, filters, ("admitted_at", "id"))
+        try:
+            key = (datetime.fromisoformat(after["admitted_at"]), uuid.UUID(after["id"]))
+        except ValueError:
+            raise ApiError(400, "INVALID_CURSOR", "Invalid cursor") from None
+        query = query.where(tuple_(MonitoringSession.admitted_at, MonitoringSession.id) < key)
+    rows = list(db.scalars(query.limit(limit + 1)))
+    next_cursor = None
+    if len(rows) > limit:
+        rows = rows[:limit]
+        last = rows[-1]
+        next_cursor = encode_cursor(
+            {"admitted_at": last.admitted_at.isoformat(), "id": str(last.id)}, filters
+        )
+    return SessionPage(items=[session_out(db, s, now) for s in rows], next_cursor=next_cursor)

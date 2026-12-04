@@ -21,6 +21,7 @@ from pulseguard.devices.router import router as devices_router
 from pulseguard.ingest.router import router as ingest_router
 from pulseguard.measurements.router import router as history_router
 from pulseguard.sessions.router import router as sessions_router
+from pulseguard.view.router import router as view_router
 
 API_PREFIX = "/api/v1"
 log = logging.getLogger("pulseguard.watchdog")
@@ -87,4 +88,5 @@ def create_app(
     app.include_router(ingest_router, prefix=API_PREFIX)
     app.include_router(alarms_router, prefix=API_PREFIX)
     app.include_router(history_router, prefix=API_PREFIX)
+    app.include_router(view_router, prefix=API_PREFIX)
     return app

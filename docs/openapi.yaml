@@ -192,9 +192,12 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
   /sessions:
     get:
-      x-planned: "d256, with the central view"
       tags: [sessions]
-      summary: Sessions of the caller's units
+      summary: Sessions of the caller's units (nurse, physician)
+      description: >
+        Open sessions, and closed ones for 6 days after discharge (REQ-SES-05). A session
+        belongs to the unit of its current bed, or of its last bed once closed. Order: newest
+        admission first, then id.
       x-requirements: [REQ-ACC-02, REQ-SES-05]
       parameters:
         - { name: unit_id, in: query, schema: { type: string, format: uuid } }
@@ -204,7 +207,7 @@ paths:
       responses:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "200":
-          description: One page, newest admission first; closed sessions only within 6 days of discharge
+          description: One page
           content:
             application/json:
               schema:
@@ -455,9 +458,13 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
   /overview:
     get:
-      x-planned: "d256, central view (REQ-VIEW-01, REQ-VIEW-02)"
       tags: [measurements]
       summary: Central view, open sessions of the caller's units with latest values and open alarms
+      description: >
+        Nurses and physicians. Sessions by unit code, then bed in reading order (B2 before B10).
+        One consistent snapshot at server_time, not paginated. A client that has had no answer
+        for 10 s shows every value as not current (REQ-VIEW-04); server_time and `stale` are
+        what it judges by, never its own clock against measured_at.
       x-requirements: [REQ-VIEW-01, REQ-VIEW-02, REQ-CON-05]
       parameters:
         - { name: unit_id, in: query, schema: { type: string, format: uuid } }
@@ -468,6 +475,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Overview" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /devices:
     get:
@@ -539,13 +547,16 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
   /alarms:
     get:
-      x-planned: "d256, with the central view (REQ-VIEW-02)"
       tags: [alarms]
       summary: Open alarms of the caller's units, highest priority first, then oldest first
+      description: >
+        Nurses and physicians. Open means ACTIVE or ACKNOWLEDGED, of an open session
+        (REQ-ALM-08). Order: HIGH before MEDIUM, then started_at, then id. The list changes
+        while it is read; a central view reads it in one page (limit up to 500).
       x-requirements: [REQ-VIEW-02, REQ-ALM-08]
       parameters:
         - { name: unit_id, in: query, schema: { type: string, format: uuid } }
-        - { name: state, in: query, schema: { $ref: "#/components/schemas/AlarmState" } }
+        - { name: state, in: query, schema: { enum: [ACTIVE, ACKNOWLEDGED] } }
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Cursor"
       responses:
@@ -559,6 +570,7 @@ paths:
                   - $ref: "#/components/schemas/Page"
                   - properties:
                       items: { type: array, items: { $ref: "#/components/schemas/Alarm" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /alarms/{alarm_id}:
     get:
@@ -917,22 +929,35 @@ components:
           type: array
           items:
             type: object
-            required: [session_id, patient, bed_label, vitals, open_alarms]
+            required: [session_id, patient, unit_id, bed_label, vitals, open_alarms, devices]
             properties:
               session_id: { type: string, format: uuid }
               patient: { $ref: "#/components/schemas/Patient" }
+              unit_id: { type: string, format: uuid }
               bed_label: { type: string }
               vitals:
+                description: One entry for each of PR, SPO2, RR, in that order, measured or not
                 type: array
                 items:
                   type: object
-                  required: [parameter, stale]
+                  required: [parameter, value, measured_at, stale, alarm_ids]
                   properties:
                     parameter: { $ref: "#/components/schemas/Parameter" }
-                    value: { type: [number, "null"] }
+                    value: { type: [number, "null"], description: the newest by measured time; null if never measured }
                     measured_at: { oneOf: [{ $ref: "#/components/schemas/Instant" }, { type: "null" }] }
-                    stale: { type: boolean, description: true when older than 15 s at server_time or never measured }
-              open_alarms: { type: array, items: { $ref: "#/components/schemas/Alarm" } }
+                    stale: { type: boolean, description: "true when older than 15 s at server_time, or never measured (REQ-VIEW-01)" }
+                    alarm_ids:
+                      description: >
+                        Open alarms that affect this parameter, to show next to it (REQ-VIEW-02):
+                        its own physiological alarms, SENSOR_LOST of a sensor that measures it,
+                        and MONITOR_LOST, which affects every parameter.
+                      type: array
+                      items: { type: string, format: uuid }
+              open_alarms:
+                description: ACTIVE and ACKNOWLEDGED, in the order of GET /alarms
+                type: array
+                items: { $ref: "#/components/schemas/Alarm" }
+              devices: { type: array, items: { $ref: "#/components/schemas/SessionDevice" } }
     IngestBatch:
       type: object
       required: [monitor, sent_at, readings, events]

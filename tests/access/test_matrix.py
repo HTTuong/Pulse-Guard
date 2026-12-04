@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import text
 
 from tests.ingest.bed import equipped_bed
-from tests.ward import ADMIN, NURSE_W1, NURSE_W2, PHYSICIAN_W1, TECHNICIAN, Ward, bed
+from tests.ward import ADMIN, NURSE_W1, NURSE_W2, PHYSICIAN_W1, TECHNICIAN, W2, Ward, bed
 
 pytestmark = pytest.mark.db
 
@@ -111,6 +111,11 @@ def probes(s: Scene) -> list[tuple[str, str, dict[str, object] | None, dict[str,
             only(NURSE_W1=404, TECHNICIAN=404),
         ),
         ("GET", f"/sessions/{s.open_session}/limits", None, only(NURSE_W1=200, PHYSICIAN_W1=200)),
+        # The central view (d256): own units only, so the nurse of W2 gets 200 and an empty list.
+        ("GET", "/sessions", None, only(NURSE_W1=200, NURSE_W2=200, PHYSICIAN_W1=200)),
+        ("GET", "/overview", None, only(NURSE_W1=200, NURSE_W2=200, PHYSICIAN_W1=200)),
+        ("GET", "/alarms", None, only(NURSE_W1=200, NURSE_W2=200, PHYSICIAN_W1=200)),
+        ("GET", f"/overview?unit_id={W2}", None, only(NURSE_W2=200)),
         (
             "POST",
             "/devices",
