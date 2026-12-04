@@ -2,7 +2,11 @@
 
 Conventions of the backend HTTP API. The endpoints and their schemas are in `openapi.yaml` (OpenAPI 3.1, draft); each operation lists the requirements it serves in `x-requirements`.
 
-Last updated: 2026-11-27 (d250: status events, connection status). `openapi.yaml` passes `openapi-spec-validator` 0.9.0 (26 paths, 28 operations); a broken `$ref` put in on purpose was caught in d238, and a colon left unquoted in d250.
+Last updated: 2026-12-04 (d255: the spec checked against every answer). `openapi.yaml` passes `openapi-spec-validator` 0.9.0 (26 paths, 28 operations, 6 of them marked `x-planned`); a broken `$ref` put in on purpose was caught in d238, and a colon left unquoted in d250.
+
+How the spec is kept true (d255): every answer the API gives in the tests is checked against it (`tests/contract.py`): the status must be listed for the operation, the content type for the status, and the body must validate against the schema, with no field the schema does not name. `tests/test_openapi_contract.py` checks that every operation is served or marked `x-planned`, and that the enums of the code and the spec are equal. The first run found 1191 answers that did not match (findings F-12).
+
+For clients: a v1 client must ignore fields it does not know. The spec does not close its answers, so adding a field is not a breaking change; the tests hold the server to sending only what the spec names.
 
 ## Base and clients
 
