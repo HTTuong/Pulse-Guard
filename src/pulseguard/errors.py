@@ -15,6 +15,9 @@ CONSTRAINT_CODES: dict[str, tuple[int, str, str]] = {
     "session_one_open_per_patient_uq": (
         409, "PATIENT_HAS_OPEN_SESSION", "Patient already has an open session"),
     "bed_stay_no_overlap_per_bed": (409, "BED_OCCUPIED", "Bed is occupied"),
+    # Two moves of one session that both got past the session lock; should never happen (d257).
+    "bed_stay_no_overlap_per_session": (
+        409, "SESSION_CHANGED", "Session was changed by another request"),
     "patient_mrn_key": (409, "MRN_TAKEN", "Record number is already used"),
     "device_serial_key": (409, "SERIAL_TAKEN", "Serial number is already registered"),
     "app_user_email_key": (409, "EMAIL_TAKEN", "Email is already used"),

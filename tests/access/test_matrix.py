@@ -100,6 +100,12 @@ def probes(s: Scene) -> list[tuple[str, str, dict[str, object] | None, dict[str,
         ("POST", f"/sessions/{s.closed_session}/discharge", None, only(NURSE_W1=409)),
         (
             "POST",
+            f"/sessions/{s.closed_session}/move",
+            {"bed_id": str(bed(1, 3))},
+            only(NURSE_W1=409),
+        ),
+        (
+            "POST",
             f"/sessions/{s.closed_session}/devices",
             {"device_id": s.free_device},
             only(NURSE_W1=409, TECHNICIAN=409),
@@ -155,6 +161,8 @@ def snapshot(ward: Ward) -> tuple[object, ...]:
         for sql in (
             "SELECT count(*) FROM patient",
             "SELECT count(*) FROM monitoring_session",
+            "SELECT string_agg(bed_id || ':' || coalesce(to_at::text, '-'), ',' ORDER BY id)"
+            " FROM bed_stay",
             "SELECT string_agg(status::text, ',' ORDER BY serial) FROM device",
             "SELECT count(*) FROM device_assignment WHERE unassigned_at IS NULL",
             "SELECT string_agg(state::text, ',') FROM alarm",

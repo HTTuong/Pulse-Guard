@@ -16,10 +16,18 @@ from pulseguard.alarms import service as alarms
 from pulseguard.clock import Clock, to_wire
 from pulseguard.devices import assignments, connections
 from pulseguard.errors import CONSTRAINT_CODES, ApiError, not_found
-from pulseguard.models import Bed, BedStay, Device, MonitoringSession, Patient
+from pulseguard.models import (
+    NEWEST_STAY_FIRST,
+    Bed,
+    BedStay,
+    Device,
+    MonitoringSession,
+    Patient,
+)
 from pulseguard.paging import Filters, decode_cursor, encode_cursor
 from pulseguard.sessions.schemas import (
     AdmissionInput,
+    MoveInput,
     PatientInput,
     PatientOut,
     SessionOut,
@@ -57,7 +65,7 @@ def patient_out(patient: Patient) -> PatientOut:
 
 def latest_stay(db: Session, session_id: uuid.UUID) -> BedStay:
     stay = db.scalars(
-        select(BedStay).where(BedStay.session_id == session_id).order_by(BedStay.from_at.desc())
+        select(BedStay).where(BedStay.session_id == session_id).order_by(*NEWEST_STAY_FIRST)
     ).first()
     if stay is None:  # every session is created together with its first stay
         raise RuntimeError(f"session {session_id} has no bed stay")
@@ -140,7 +148,7 @@ def admit(db: Session, actor: Actor, clock: Clock, data: AdmissionInput) -> Sess
     db.add(session)
     try:
         db.flush()
-        db.add(BedStay(session_id=session.id, bed_id=bed.id, from_at=now))
+        db.add(BedStay(session_id=session.id, bed_id=bed.id, from_at=now, started_by=actor.user_id))
         alarms.add_default_limits(db, session.id, now)
         db.commit()
     except IntegrityError as error:
@@ -150,8 +158,12 @@ def admit(db: Session, actor: Actor, clock: Clock, data: AdmissionInput) -> Sess
     return session_out(db, session, now)
 
 
-def load_for_staff(db: Session, actor: Actor, session_id: uuid.UUID) -> MonitoringSession:
-    session = db.get(MonitoringSession, session_id)
+def load_for_staff(
+    db: Session, actor: Actor, session_id: uuid.UUID, lock: bool = False
+) -> MonitoringSession:
+    """With lock=True the session row stays locked until commit, so a move and a discharge of
+    one session run one after the other and each sees the bed the other left it in (d257)."""
+    session = db.get(MonitoringSession, session_id, with_for_update=lock)
     if session is None:
         raise not_found("session")
     actor.require_role(Role.NURSE, Role.PHYSICIAN)
@@ -167,7 +179,7 @@ def get_session(db: Session, actor: Actor, clock: Clock, session_id: uuid.UUID) 
 def discharge(db: Session, actor: Actor, clock: Clock, session_id: uuid.UUID) -> SessionOut:
     """REQ-SES-03: closes the session, frees the bed, unassigns every device and resolves every
     open alarm, in one transaction."""
-    session = load_for_staff(db, actor, session_id)
+    session = load_for_staff(db, actor, session_id, lock=True)
     actor.require_role(Role.NURSE)
     if session.status != "OPEN":
         raise ApiError(409, "SESSION_CLOSED", "Session is already closed")
@@ -188,6 +200,52 @@ def discharge(db: Session, actor: Actor, clock: Clock, session_id: uuid.UUID) ->
     return session_out(db, session, now)
 
 
+def move(
+    db: Session, actor: Actor, clock: Clock, session_id: uuid.UUID, data: MoveInput
+) -> SessionOut:
+    """REQ-SES-04: the session keeps its id, readings, alarms and devices; its bed stay ends and a
+    new one starts at the same instant, in one transaction. Who may: a nurse of the unit the
+    patient is in and of the unit of the new bed. Devices are not touched: they go with the
+    patient, and readings belong to the session through the assignment, not the bed."""
+    session = db.get(MonitoringSession, session_id, with_for_update=True)
+    if session is None:
+        raise not_found("session")
+    target = db.get(Bed, data.bed_id)
+    if target is None:
+        raise not_found("bed")
+    actor.require_role(Role.NURSE)
+    stay = latest_stay(db, session.id)
+    actor.require_unit(db.get_one(Bed, stay.bed_id).unit_id)
+    actor.require_unit(target.unit_id)
+    if session.status != "OPEN":
+        raise ApiError(409, "SESSION_CLOSED", "Session is already closed")
+    if stay.bed_id == target.id:
+        raise ApiError(409, "ALREADY_IN_BED", "Patient is already in this bed")
+    occupied = db.scalars(
+        select(BedStay).where(BedStay.bed_id == target.id, BedStay.to_at.is_(None))
+    ).first()
+    if occupied is not None:
+        raise ApiError(409, "BED_OCCUPIED", "Bed is occupied")
+
+    now = clock.now()
+    moved = max(now, stay.from_at)  # as in discharge: never before the current stay began
+    if moved != now:
+        log.warning("clock before the bed stay of session %s; move time clamped", session.id)
+    stay.to_at = moved
+    try:
+        db.flush()
+        db.add(
+            BedStay(session_id=session.id, bed_id=target.id, from_at=moved,
+                    started_by=actor.user_id)
+        )  # fmt: skip
+        db.commit()
+    except IntegrityError as error:
+        # Another session took the bed between the check and the insert (R-ISO-02).
+        db.rollback()
+        raise conflict_from(error) from None
+    return session_out(db, session, now)
+
+
 def list_sessions(
     db: Session,
     units: frozenset[uuid.UUID],
@@ -202,7 +260,7 @@ def list_sessions(
     newest_stay = (
         select(BedStay.session_id, BedStay.bed_id)
         .ext(distinct_on(BedStay.session_id))
-        .order_by(BedStay.session_id, BedStay.from_at.desc())
+        .order_by(BedStay.session_id, *NEWEST_STAY_FIRST)
         .subquery()
     )
     query = (

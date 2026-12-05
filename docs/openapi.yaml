@@ -277,7 +277,6 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
   /sessions/{session_id}/move:
     post:
-      x-planned: "d257, move between beds (REQ-SES-04)"
       tags: [sessions]
       summary: Move the patient to another free bed (nurse)
       x-requirements: [REQ-SES-04]

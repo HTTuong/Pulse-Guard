@@ -36,8 +36,8 @@ INSERT INTO patient (id, mrn, given_name, family_name) VALUES
 INSERT INTO monitoring_session (id, patient_id, admitted_at, admitted_by) VALUES
   ('50000000-0000-0000-0000-00000000000a', '40000000-0000-0000-0000-000000000001', '2026-11-12T08:00Z', '30000000-0000-0000-0000-000000000001'),
   ('50000000-0000-0000-0000-00000000000b', '40000000-0000-0000-0000-000000000002', '2026-11-12T08:00Z', '30000000-0000-0000-0000-000000000001');
-INSERT INTO bed_stay (session_id, bed_id, from_at) VALUES
-  ('50000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-000000000001', '2026-11-12T08:00Z');
+INSERT INTO bed_stay (session_id, bed_id, from_at, started_by) VALUES
+  ('50000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-000000000001', '2026-11-12T08:00Z', '30000000-0000-0000-0000-000000000001');
 INSERT INTO device (id, serial, kind, registered_at) VALUES
   ('60000000-0000-0000-0000-000000000001', 'SN-PO-0001', 'PULSE_OXIMETER', '2026-11-01T00:00Z');
 
@@ -46,17 +46,17 @@ SELECT expect_refused('REQ-SES-02 second open session of a patient',
   $s$INSERT INTO monitoring_session (patient_id, admitted_at, admitted_by) VALUES ('40000000-0000-0000-0000-000000000001', '2026-11-12T09:00Z', '30000000-0000-0000-0000-000000000001')$s$,
   'session_one_open_per_patient_uq');
 SELECT expect_refused('REQ-SES-01 bed already holds a session',
-  $s$INSERT INTO bed_stay (session_id, bed_id, from_at) VALUES ('50000000-0000-0000-0000-00000000000b', '20000000-0000-0000-0000-000000000001', '2026-11-12T09:00Z')$s$,
+  $s$INSERT INTO bed_stay (session_id, bed_id, from_at, started_by) VALUES ('50000000-0000-0000-0000-00000000000b', '20000000-0000-0000-0000-000000000001', '2026-11-12T09:00Z', '30000000-0000-0000-0000-000000000001')$s$,
   'bed_stay_no_overlap_per_bed');
 SELECT expect_refused('REQ-SES-04 session in two beds at once',
-  $s$INSERT INTO bed_stay (session_id, bed_id, from_at) VALUES ('50000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-000000000002', '2026-11-12T09:00Z')$s$,
+  $s$INSERT INTO bed_stay (session_id, bed_id, from_at, started_by) VALUES ('50000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-000000000002', '2026-11-12T09:00Z', '30000000-0000-0000-0000-000000000001')$s$,
   'bed_stay_no_overlap_per_session');
 SELECT expect_ok('REQ-SES-04 move A out of B1 at 10:00',
   $s$UPDATE bed_stay SET to_at = '2026-11-12T10:00Z' WHERE session_id = '50000000-0000-0000-0000-00000000000a'$s$);
 SELECT expect_ok('REQ-SES-04 A into B2 from exactly 10:00',
-  $s$INSERT INTO bed_stay (session_id, bed_id, from_at) VALUES ('50000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-000000000002', '2026-11-12T10:00Z')$s$);
+  $s$INSERT INTO bed_stay (session_id, bed_id, from_at, started_by) VALUES ('50000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-000000000002', '2026-11-12T10:00Z', '30000000-0000-0000-0000-000000000001')$s$);
 SELECT expect_ok('REQ-SES-01 B into B1 from exactly 10:00',
-  $s$INSERT INTO bed_stay (session_id, bed_id, from_at) VALUES ('50000000-0000-0000-0000-00000000000b', '20000000-0000-0000-0000-000000000001', '2026-11-12T10:00Z')$s$);
+  $s$INSERT INTO bed_stay (session_id, bed_id, from_at, started_by) VALUES ('50000000-0000-0000-0000-00000000000b', '20000000-0000-0000-0000-000000000001', '2026-11-12T10:00Z', '30000000-0000-0000-0000-000000000001')$s$);
 SELECT expect_refused('REQ-SES-03 closed session without who discharged',
   $s$UPDATE monitoring_session SET status = 'CLOSED', discharged_at = '2026-11-12T10:00Z' WHERE id = '50000000-0000-0000-0000-00000000000b'$s$,
   'session_closed_fields_ck');

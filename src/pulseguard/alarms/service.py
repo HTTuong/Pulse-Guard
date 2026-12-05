@@ -18,6 +18,7 @@ from pulseguard.alarms.schemas import AlarmEventOut, AlarmOut, AlarmWithHistory,
 from pulseguard.clock import Clock, to_wire
 from pulseguard.errors import ApiError, not_found
 from pulseguard.models import (
+    NEWEST_STAY_FIRST,
     Alarm,
     AlarmEngineState,
     AlarmEvent,
@@ -193,7 +194,7 @@ def resolve_on_discharge(db: Session, session_id: uuid.UUID, at: datetime, by: u
 
 def unit_of_session(db: Session, session_id: uuid.UUID) -> uuid.UUID:
     stay = db.scalars(
-        select(BedStay).where(BedStay.session_id == session_id).order_by(BedStay.from_at.desc())
+        select(BedStay).where(BedStay.session_id == session_id).order_by(*NEWEST_STAY_FIRST)
     ).first()
     if stay is None:
         raise RuntimeError(f"session {session_id} has no bed stay")

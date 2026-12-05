@@ -29,6 +29,11 @@ class AdmissionInput(BaseModel):
     bed_id: uuid.UUID
 
 
+class MoveInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    bed_id: uuid.UUID
+
+
 class SessionOut(BaseModel):
     id: uuid.UUID
     patient: PatientOut

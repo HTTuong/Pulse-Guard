@@ -65,3 +65,36 @@ def test_downgrade_removes_everything_and_upgrade_works_again(fresh_database_url
     assert our_types(fresh_database_url) == set()
     command.upgrade(config, "head")
     assert tables(fresh_database_url) == EXPECTED_TABLES | {"alembic_version"}
+
+
+def test_0007_fills_who_started_each_existing_bed_stay(fresh_database_url: str) -> None:
+    """Every stay before d257 began with an admission, so the admitting user started it."""
+    config = alembic_config(fresh_database_url)
+    command.upgrade(config, "0006")
+    with connect(fresh_database_url) as conn:
+        conn.execute(
+            "INSERT INTO unit (id, code, name) VALUES"
+            " ('10000000-0000-0000-0000-000000000001', 'W1', 'Ward 1');"
+            "INSERT INTO bed (id, unit_id, label) VALUES"
+            " ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001',"
+            " 'B1');"
+            "INSERT INTO app_user (id, email, display_name, role, password_hash) VALUES"
+            " ('30000000-0000-0000-0000-000000000001', 'nurse1@example.com', 'N', 'NURSE', 'x');"
+            "INSERT INTO patient (id, mrn, given_name, family_name) VALUES"
+            " ('40000000-0000-0000-0000-000000000001', 'TEST-0001', 'Aino', 'Example');"
+            "INSERT INTO monitoring_session (id, patient_id, admitted_at, admitted_by) VALUES"
+            " ('50000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001',"
+            " '2026-11-12T08:00Z', '30000000-0000-0000-0000-000000000001');"
+            "INSERT INTO bed_stay (session_id, bed_id, from_at) VALUES"
+            " ('50000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001',"
+            " '2026-11-12T08:00Z');"
+        )
+    command.upgrade(config, "head")
+    with connect(fresh_database_url) as conn:
+        started_by = conn.execute("SELECT started_by::text FROM bed_stay").fetchall()
+        nullable = conn.execute(
+            "SELECT is_nullable FROM information_schema.columns"
+            " WHERE table_name = 'bed_stay' AND column_name = 'started_by'"
+        ).fetchone()
+    assert started_by == [("30000000-0000-0000-0000-000000000001",)]
+    assert nullable == ("NO",)

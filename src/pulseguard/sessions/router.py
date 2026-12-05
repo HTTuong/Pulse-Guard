@@ -11,7 +11,13 @@ from pulseguard.clock import Clock
 from pulseguard.db import get_db
 from pulseguard.paging import Filters
 from pulseguard.sessions import service
-from pulseguard.sessions.schemas import AdmissionInput, PatientInput, PatientOut, SessionOut
+from pulseguard.sessions.schemas import (
+    AdmissionInput,
+    MoveInput,
+    PatientInput,
+    PatientOut,
+    SessionOut,
+)
 
 router = APIRouter()
 
@@ -63,3 +69,10 @@ def get_session(actor: ActorDep, db: DbDep, clock: ClockDep, session_id: uuid.UU
 @router.post("/sessions/{session_id}/discharge", response_model=SessionOut)
 def discharge(actor: ActorDep, db: DbDep, clock: ClockDep, session_id: uuid.UUID) -> SessionOut:
     return service.discharge(db, actor, clock, session_id)
+
+
+@router.post("/sessions/{session_id}/move", response_model=SessionOut)
+def move(
+    actor: ActorDep, db: DbDep, clock: ClockDep, session_id: uuid.UUID, body: MoveInput
+) -> SessionOut:
+    return service.move(db, actor, clock, session_id, body)

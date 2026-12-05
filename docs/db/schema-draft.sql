@@ -78,6 +78,7 @@ CREATE TABLE bed_stay (
   bed_id      uuid NOT NULL REFERENCES bed(id),
   from_at     timestamptz NOT NULL,
   to_at       timestamptz,
+  started_by  uuid NOT NULL REFERENCES app_user(id),  -- added in d257 (migration 0007)
   CONSTRAINT bed_stay_order_ck CHECK (to_at IS NULL OR to_at > from_at),
   -- REQ-SES-01: a bed holds one session at a time.
   CONSTRAINT bed_stay_no_overlap_per_bed EXCLUDE USING gist (

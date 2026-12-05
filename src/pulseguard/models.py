@@ -73,6 +73,14 @@ class BedStay(Base):
     bed_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("bed.id"))
     from_at: Mapped[datetime] = mapped_column(Timestamp)
     to_at: Mapped[datetime | None] = mapped_column(Timestamp)
+    # Who put the patient in this bed: the admitting nurse, or the one who moved them (d257).
+    started_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("app_user.id"))
+
+
+# The newest stay of a session comes first. Two stays can start at the same instant: a move at
+# the moment of admission, or after the clock was set back, leaves a stay that ends when it
+# starts. Then the one still open, or the later end, is the newer (found in d257).
+NEWEST_STAY_FIRST = (BedStay.from_at.desc(), BedStay.to_at.desc().nulls_first())
 
 
 DEVICE_KINDS = ("PATIENT_MONITOR", "PULSE_OXIMETER", "RESPIRATION")
