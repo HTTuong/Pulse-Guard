@@ -40,7 +40,7 @@ Errors use Problem Details (RFC 9457), content type `application/problem+json`. 
 | 401 | No token, a bad one or an expired one | `UNAUTHENTICATED` |
 | 403 | Valid token, but the role or unit does not allow it; nothing changed | `FORBIDDEN` |
 | 404 | No such resource | `NOT_FOUND` |
-| 409 | The request is fine but the current state does not allow it | `PATIENT_HAS_OPEN_SESSION`, `BED_OCCUPIED`, `SESSION_CLOSED`, `DEVICE_NOT_AVAILABLE`, `DEVICE_ASSIGNED`, `DEVICE_RETIRED`, `SESSION_HAS_DEVICE_KIND`, `SERIAL_TAKEN`, `MRN_TAKEN`, `ALARM_NOT_ACTIVE`, `LIMIT_OUTSIDE_ABSOLUTE` |
+| 409 | The request is fine but the current state does not allow it | `PATIENT_HAS_OPEN_SESSION`, `BED_OCCUPIED`, `ALREADY_IN_BED`, `SESSION_CHANGED`, `SESSION_CLOSED`, `DEVICE_NOT_AVAILABLE`, `DEVICE_ASSIGNED`, `DEVICE_RETIRED`, `SESSION_HAS_DEVICE_KIND`, `SERIAL_TAKEN`, `MRN_TAKEN`, `ALARM_NOT_ACTIVE`, `LIMIT_OUTSIDE_ABSOLUTE` |
 | 413 | Ingest batch over 1000 readings or 1 MB | `BATCH_TOO_LARGE` |
 | 500 | A bug; the body never contains a stack trace or SQL | `INTERNAL` |
 
@@ -95,6 +95,15 @@ Errors use Problem Details (RFC 9457), content type `application/problem+json`. 
 - Technical alarms (REQ-ALM-05, d254): `kind` TECHNICAL, `code` SENSOR_LOST (MEDIUM) or MONITOR_LOST (HIGH), with `device_id`. Raised when a device of an open session has no stored data for 15 s, dated when the 15 s were up: for a sensor its newest reading in the session by measured time, for a monitor its newest call. Resolved (`resolution` DATA_BACK) after 15 s of continuous data, readings no more than 3 s apart; MONITOR_LOST latches like any HIGH alarm and needs an acknowledgement. A sensor whose monitor has not called since its own 15 s were up gets no alarm of its own: the monitor's alarm says it. A device taken out of the session ends its alarm (`resolution` DEVICE_UNASSIGNED). The backend looks for silence about once a second (`PULSEGUARD_WATCHDOG_SECONDS`, 0 turns it off).
 - Not built yet: changing limits (REQ-ALM-06) and escalation after 120 s (REQ-ALM-07).
 
+## Moving a patient (d257)
+
+- `POST /sessions/{id}/move` with `{"bed_id": ...}` moves the patient of an open session to a free bed, in the same unit or another (REQ-SES-04). The session keeps its id, readings, alarms, limits and devices; devices are not touched, since a reading belongs to its session through the sensor's assignment, not the bed.
+- Who: a nurse of the unit the patient is in **and** of the unit of the new bed. A nurse who works on one of the two cannot move a patient into or out of a unit she does not work on (403).
+- Checks in the usual order: unknown session or bed 404; not a nurse, or either unit not hers, 403; then `SESSION_CLOSED`, `ALREADY_IN_BED` (the bed the patient is in), `BED_OCCUPIED`. A refused move changes nothing.
+- The move is recorded as two bed stays: the old one ends and the new one starts at the same instant, each with who started it (`bed_stay.started_by`, migration 0007). If the clock is behind the start of the current stay, the move is dated at that start, as a discharge is (d240). No endpoint lists the stays yet.
+- From the moment of the move, everything that asks "which unit is this session in" (reading a session, its trends and alarms, the overview, `GET /alarms`, `GET /sessions`) uses the new bed: staff of the new unit see it, staff of the old unit get 403 and no longer find it in their lists, also for its history.
+- A move and a discharge of the same session, or two moves of it, run one after the other: both lock the session's row first. `SESSION_CHANGED` is the database's last line if that ever fails; no test reaches it today.
+
 ## Central view (d256)
 
 - `GET /overview` (nurses, physicians): every open session of the caller's units, by unit code and then bed in reading order, with the patient, the devices and their connection, the open alarms, and one entry for each of PR, SPO2 and RR. Not paginated: one snapshot at `server_time`.
@@ -119,4 +128,4 @@ Errors use Problem Details (RFC 9457), content type `application/problem+json`. 
 | `/auth/me` | Yes | Yes | Yes | Yes | No |
 | `/ingest/*` | No | No | No | No | Own serial |
 
-This table is the input for the role by endpoint matrix test, as in Project 2 (group G there): `tests/access/test_matrix.py` checks 23 routes for 7 callers (5 staff, no token, a monitor's credential), and that no refused request changed anything. Patients and devices belong to no unit, so any nurse may register a patient or list devices.
+This table is the input for the role by endpoint matrix test, as in Project 2 (group G there): `tests/access/test_matrix.py` checks 24 routes for 7 callers (5 staff, no token, a monitor's credential), and that no refused request changed anything. Patients and devices belong to no unit, so any nurse may register a patient or list devices.

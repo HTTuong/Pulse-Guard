@@ -5,7 +5,7 @@ The whole system as separate processes, driven only through what a user or a dev
 | | |
 |---|---|
 | Manual sessions | [`d251-manual-session.md`](d251-manual-session.md) |
-| Automated | `tests/system/` (d252): `harness.py` starts and stops the processes, `test_stay.py` holds the tests |
+| Automated | `tests/system/` (d252): `harness.py` starts and stops the processes, `test_stay.py`, `test_central_view.py` (d256) and `test_move.py` (d257) hold the tests |
 
 ## Run
 
@@ -33,6 +33,7 @@ Each test gets a new database, migrated with `alembic upgrade head` and filled w
 | A sensor whose every reading is refused raises SENSOR_LOST while shown CONNECTED (d251 step 9 as it happened) | 9 | REQ-ALM-05; R-STALE-01, F-10 |
 | A restarted sensor goes on from its stored `seq` | 9 | P-14, REQ-MEA-03; R-ORD-04, F-10 |
 | A sensor away at discharge still delivers what it measured before it | 13 | REQ-CON-03, P-10; F-11 (pinned in d252, fixed and flipped in d253) |
+| A patient moved to another bed while a sensor measures: all 16 seconds of readings in one session, at least 5 measured after the move, the old bed free and the station showing the new one | (none) | REQ-SES-04, REQ-MEA-06; R-ISO-01 |
 
 ## Do the tests fail when the code is wrong?
 

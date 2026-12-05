@@ -2,7 +2,7 @@
 
 The PostgreSQL schema and the rules it enforces by itself. Since d239 the Alembic migrations in `migrations/versions/` are the source of truth. `db/schema-draft.sql` is the design they started from and is no longer updated.
 
-Last updated: 2026-11-27 (d250: migration 0005).
+Last updated: 2026-12-05 (d257: migration 0007).
 
 ## Tables
 
@@ -36,6 +36,7 @@ Time ranges are half open, `[from, to)`: a stay or assignment that ends at 10:00
 
 ## Rules left to code, and why
 
+- A move and a discharge of one session, or two moves of it (d257): each ends the current bed stay, so they must not both read it. Both lock the session row first; the second then sees the bed the first left it in. Without the lock in the move, 10 parallel moves of one patient were not all carried out: in three runs, some got 409 from `bed_stay_no_overlap_per_session` and one run a 500. Without it in the discharge, a move and a discharge at once gave a 500 in 5 of 5 runs (the d257 note in `findings.md`).
 - One patient monitor and one sensor per parameter in a session: the device kind is in another table, so a constraint cannot see it. The assigning transaction locks the session row first (`SELECT ... FOR UPDATE`), then checks; the lock makes parallel assignments wait for each other. Without the lock, 10 parallel assignments of one kind gave more than one assignment (d241, `findings.md`).
 - Absolute limits on session limits: they change at run time, so they are checked by the API when limits are set.
 - Readings outside the time window (REQ-MEA-05): the window depends on the current time, which a constraint should not use.
@@ -46,6 +47,7 @@ Time ranges are half open, `[from, to)`: a stay or assignment that ends at 10:00
 - **Assignments are history, not a column on the device.** A late reading is matched to the session its device had at the measured time, with `tstzrange(assigned_at, unassigned_at) @> measured_at` (REQ-MEA-06).
 - **Session of a reading is stored on the reading.** Resolved once at ingest, so a later move or reassignment cannot change whose reading it was.
 - **Alarm engine state is stored, in the same transaction as the readings.** Changed in d243 from the first plan, which rebuilt the state after a restart by replaying the last 60 s of measurements. The state of one side of one parameter is four timestamps (`alarm_engine_state`); storing them is simpler than a replay that must handle gaps and runs longer than its window, and a restart in the middle of a debounce loses nothing. Tested by sending 3 s of pulse 140, starting a new backend process and sending 3 s more: the alarm comes at 5 s (R-REC-04).
+- **The newest bed stay decides the unit.** Reading a session, its history and alarms, and every list, place a session in the unit of its newest stay: latest `from_at`, and among stays that start at the same instant the open one, or the later end (`NEWEST_STAY_FIRST` in `models.py`). Two stays can start together when a move comes at the instant of admission or after the clock was set back; ordering by `from_at` alone then picked either bed (d257).
 - **Closed sessions are not deleted.** After 6 days they are hidden from lists by the API (REQ-SES-05); deleting synthetic data is not worth the risk of a cascade, which deleted the admin user in Project 2's demo database.
 - **Values are `numeric(5,1)`.** Exact decimal, so a band edge such as 93 compares exactly, which a float might not.
 
@@ -57,6 +59,7 @@ Time ranges are half open, `[from, to)`: a stay or assignment that ends at 10:00
 - Revision `0003` does the same for device assignments, after F-02.
 - Revision `0004` adds `alarm_engine_state`, see Decisions.
 - Revision `0006` puts the device into `alarm_one_open_per_condition_uq`, with NULLS NOT DISTINCT, so two sensors of one session can both be lost while a physiological alarm stays one per session and code (d254).
+- Revision `0007` adds `bed_stay.started_by`, who put the patient in the bed: the admitting nurse or the one who moved them. Every stay before it began with an admission, so the admitting user fills the old rows and the column is NOT NULL (d257).
 - Revision `0005` adds `device_status_event` (primary key monitor and `event_seq`, so a resent event is found, not stored again; a reason only on SENSOR_LOST, checked by the database) and `device_connection.reported_by`, the monitor whose event set a sensor's row (d250).
 - `tests/test_migrations.py` runs on every test run: upgrade creates exactly the 17 tables, the 31 checks of `db/schema-checks.sql` pass on the migrated database, and downgrade to base removes every table and type so that upgrade works again.
 
