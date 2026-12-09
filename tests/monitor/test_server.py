@@ -382,6 +382,7 @@ def test_heartbeats_from_the_sensor_keep_the_connection_open() -> None:
     scenario(test)
 
 
+@pytest.mark.rule("P-13", "REQ-CON-05")
 def test_the_monitor_sends_a_heartbeat_every_interval_even_when_nothing_else_is_sent() -> None:
     async def test(rig: Rig) -> None:
         async with rig.client() as c:
@@ -392,6 +393,7 @@ def test_the_monitor_sends_a_heartbeat_every_interval_even_when_nothing_else_is_
     scenario(test, config=MonitorConfig(**{**FAST.__dict__, "silent_s": 30.0}))
 
 
+@pytest.mark.rule("P-18", "R-TIME-01")
 def test_a_change_of_the_wall_clock_does_not_fire_or_stop_a_timer() -> None:
     async def test(rig: Rig) -> None:
         async with rig.client() as c:

@@ -57,4 +57,5 @@ addopts = "-ra --strict-markers"
 markers = [
   "db: needs a PostgreSQL server, given by PULSEGUARD_TEST_ADMIN_URL",
   "system: starts the real processes; runs with PULSEGUARD_SYSTEM_TESTS=1 (tests/system, d252)",
+  "rule(*ids): the protocol rules (P-xx), requirements and risks a test checks (docs/protocol-tests.md, d258)",
 ]
