@@ -22,6 +22,7 @@ SUPPORTED_VERSIONS = (VERSION,)
 KNOWN_TYPES = {"HELLO", "PAIR", "MEASUREMENT", "HEARTBEAT", "ACK", "ERROR"}
 HEARTBEAT_STATUSES = {"OK", "NO_SIGNAL"}
 PARAMETERS_OF_TYPE = {"PULSE_OXIMETER": ["PR", "SPO2"], "RESPIRATION": ["RR"]}
+MAX_SEQ = 2**63 - 1  # what the buffer's INTEGER holds (P-14)
 
 
 class Refused(Exception):
@@ -163,6 +164,9 @@ class Session:
         _require(message, "type")
         _require(message, "v")
         kind = message["type"]
+        # A list or an object is no name to look up: a wrong type (P-06), not an unknown one.
+        if not isinstance(kind, str):
+            raise Refused("BAD_FIELD", "type must be text")
         if kind not in KNOWN_TYPES:
             raise Refused("UNKNOWN_TYPE", "unknown message type")
         if self._sent_at(message) is None:
@@ -178,7 +182,8 @@ class Session:
         if kind == "MEASUREMENT":
             return self._measurement(message)
         if kind == "HEARTBEAT":
-            if message.get("status") not in HEARTBEAT_STATUSES:
+            status = _require(message, "status")
+            if not isinstance(status, str) or status not in HEARTBEAT_STATUSES:
                 raise Refused("BAD_FIELD", "status must be OK or NO_SIGNAL")
             self.signal = message["status"]
             return Reply()
@@ -206,13 +211,17 @@ class Session:
     def _hello(self, message: dict[str, Any]) -> Reply:
         if self.device is not None:
             raise Refused("BAD_FIELD", "HELLO was already received on this connection")
+        # The `v` of the HELLO is not compared with anything, the connection's version is agreed
+        # by `versions`; but it is the integer itself, as in every frame (P-07).
+        if type(message["v"]) is not int:
+            raise Refused("BAD_FIELD", "v must be an integer")
         device = _require(message, "device")
         device_type = _require(message, "device_type")
         parameters = _require(message, "parameters")
         versions = _require(message, "versions")
         if not isinstance(device, str) or not device.strip():
             raise Refused("BAD_FIELD", "device must be a non-empty string")
-        if device_type not in PARAMETERS_OF_TYPE:
+        if not isinstance(device_type, str) or device_type not in PARAMETERS_OF_TYPE:
             raise Refused("BAD_FIELD", "device_type must be PULSE_OXIMETER or RESPIRATION")
         if not isinstance(parameters, list) or sorted(parameters) != sorted(
             PARAMETERS_OF_TYPE[device_type]
@@ -248,6 +257,8 @@ class Session:
     def _measurement(self, message: dict[str, Any]) -> Reply:
         seq = message.get("seq")
         known_seq = seq if isinstance(seq, int) and not isinstance(seq, bool) else None
+        if known_seq is not None and known_seq > MAX_SEQ:
+            known_seq = None  # not echoed: it is not a seq, and the buffer could not hold it
         if not self.paired and self.unpaired_at is None:
             raise Refused("NOT_PAIRED", "no readings before PAIR", known_seq)
         device = _require(message, "device", known_seq)
@@ -260,7 +271,7 @@ class Session:
         if device != self.device:
             raise Refused("WRONG_DEVICE", "device differs from the one in HELLO", known_seq)
         if known_seq is None or known_seq < 1:
-            raise Refused("BAD_FIELD", "seq must be an integer from 1", None)
+            raise Refused("BAD_FIELD", f"seq must be an integer from 1 to {MAX_SEQ}", None)
         if parameter not in self.parameters:
             raise Refused("BAD_FIELD", f"{parameter!r} is not a parameter of this sensor", seq)
         if not isinstance(unit, str):

@@ -412,7 +412,11 @@ def test_a_heartbeat_gets_no_reply(status: str) -> None:
 @pytest.mark.parametrize("status", ["FINE", None, 1])
 def test_a_heartbeat_with_another_status_is_bad_field(status: Any) -> None:
     assert code_of(connected().send(heartbeat(status=status))) == "BAD_FIELD"
-    assert code_of(connected().send(heartbeat(status=...))) == "BAD_FIELD"
+
+
+def test_a_heartbeat_without_status_is_a_missing_field_not_a_bad_one() -> None:
+    # Was BAD_FIELD until d258: P-06 gives MISSING_FIELD for every required field that is absent.
+    assert code_of(connected().send(heartbeat(status=...))) == "MISSING_FIELD"
 
 
 def test_an_ack_from_the_sensor_is_accepted_silently() -> None:
