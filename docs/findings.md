@@ -230,3 +230,21 @@ No numbered finding: the tests were written first and failed for the right reaso
 - **Who moved is recorded.** Migration 0007 adds `bed_stay.started_by`. Old rows take the admitting user, which is right because every earlier stay began with an admission. A migration test fills a database at 0006 and upgrades it. The check scripts (`docs/db/schema-checks.sql`, and the draft they also run on) now give the column. No endpoint lists the stays yet.
 - **19 mutants, 18 caught; 1 more in the system test.** The survivor removes the check that the new bed is free in code. The exclusion constraint then refuses the insert with the same 409 `BED_OCCUPIED`, as for admission (d243). Kept as two layers on purpose. Unassigning the devices on a move was also run against the system test, which failed (no devices in the answer).
 - d256's third survivor is covered: placing a session by its first stay now fails `test_after_a_move_to_another_unit_its_staff_see_it_and_the_old_unit_does_not`, which reads `GET /sessions` of both units after a move.
+
+## F-14: a list or an object in one field crashed the monitor's connection, and four more checks were missing
+
+- Found: 2026-12-09, d258, by "one field, every wrong value": for each field of each message, the test gives every kind of wrong value (text, number, `null`, list, object, huge integer, `true`) and demands one answer, ACK or ERROR with a code from the list, and never an exception. The probe found 17 (field, value) cases that crashed; the first run of the new tests failed 16 of 270.
+- Cause: four places compared a value with a set or a dict before checking that it was text or a number: `type`, `device_type` in HELLO, `status` in HEARTBEAT (a list is not hashable, so the lookup raised), and `seq` of 2^63 or more (too big for the database column). The connection closed with `internal_error`, the sensor resent, and the same frame closed it again, a loop that kept one sensor off the monitor.
+- Also found: a HEARTBEAT without `status` answered BAD_FIELD, where P-06 says MISSING_FIELD; the `v` of HELLO was not checked at all, so `"v": "x"` was accepted.
+- Latent: no data lost, and other connections kept working. It stopped one sensor, which is what R-PROTO-01 names.
+- Status: fixed in d258. Each of the four crashes has a mutant that puts it back, and each failed the test. P-04, P-05, P-06, P-07 and P-14 now say what the code does (a nested body is BAD_JSON, a non-text `type` is BAD_FIELD, `seq` runs from 1 to 9223372036854775807, "the same content" is the stored value).
+- Lesson: R-PROTO-01 was marked covered after d248, which had mutants and hand-picked bad values. Four crash paths were missed because the values were picked by hand. Generating the wrong values from the field list found them in the first run.
+
+## Note: the protocol test suite, monitor side, d258
+
+- **Every test names its rule.** `@pytest.mark.rule("P-xx", ...)` on a test, and `tests/protocol/rulemap.py` reads the marks (no import needed) and builds the table in `docs/protocol-tests.md`. A test fails if the table is out of date, if a rule has no test and is not on the pending list, or if a test names a rule that does not exist.
+- **P-01 to P-14 and P-18 are covered; P-15, P-16, P-17, P-19, P-20 are pending** (the sensor side, d259). They are on a list that the coverage test checks: a pending rule that gets a test must leave the list.
+- **Most cases run on `Session`, which has no I/O,** so about 280 cases take seconds. TCP is used only for what needs a socket: framing, the HELLO timeout, and NOT_PAIRED.
+- **29 mutants, 28 caught.** The survivor is an equivalent one (see `protocol-tests.md`).
+- Full suite: 1113 passed, 8 skipped (the system tests, which need `PULSEGUARD_SYSTEM_TESTS=1`).
+

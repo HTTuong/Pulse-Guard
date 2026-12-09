@@ -1,8 +1,8 @@
 # Device Protocol: sensor to patient monitor
 
-The protocol between a sensor and the patient monitor of its bed, version 1. It is written so that each rule can be checked by a protocol test (d258, d259); rule ids `P-xx` are what those tests name, next to the requirement.
+The protocol between a sensor and the patient monitor of its bed, version 1. It is written so that each rule can be checked by a protocol test (d258, d259); rule ids `P-xx` are what those tests name, next to the requirement. Which test checks which rule: [`protocol-tests.md`](protocol-tests.md).
 
-Last updated: 2026-11-25 (BAD_FIELD added, d248). Decided in ADR-002. The link from the patient monitor to the backend is HTTP and is specified in `api.md` (d238).
+Last updated: 2026-12-09 (limits of `type`, `status`, `seq` and the HELLO `v` made precise by the protocol tests, d258; before that BAD_FIELD, d248). Decided in ADR-002. The link from the patient monitor to the backend is HTTP and is specified in `api.md` (d238).
 
 > PulseGuard is a simulated system for practising testing. It is not a medical device.
 
@@ -22,6 +22,7 @@ Last updated: 2026-11-25 (BAD_FIELD added, d248). Decided in ADR-002. The link f
 
 **P-04** The JSON must be a single object. A frame that is not valid UTF-8, not valid JSON, not an object, contains `NaN` or `Infinity`, has a number too large for a double (`1e999`), or repeats a key gets ERROR `BAD_JSON`; the connection stays open.
 - Python's `json.loads` accepts `NaN` and keeps the last of repeated keys without an error (checked on 2026-11-12), and reads `1e999` as infinity (checked on 2026-11-25), so the decoder must reject all three on purpose.
+- An integer too large for a double, such as `1` followed by 400 digits, is valid JSON and is judged by the field it is in: `OUT_OF_RANGE` in `value`, `BAD_FIELD` in `seq`. A body nested so deep that the parser gives up is `BAD_JSON` too (d258).
 
 Example: a MEASUREMENT of 184 bytes is sent as the length `00 00 00 b8` followed by
 
@@ -37,13 +38,13 @@ Example: a MEASUREMENT of 184 bytes is sent as the length `00 00 00 b8` followed
 | `type` | string | One of HELLO, PAIR, MEASUREMENT, HEARTBEAT, ACK, ERROR |
 | `sent_at` | string | Time the frame was sent, by the sender's clock |
 
-**P-05** Times are ISO 8601 in UTC with milliseconds and a `Z`, for example `2026-11-12T18:52:03.000Z`. A time with another offset, without milliseconds or that does not exist gets ERROR `BAD_TIME`. Project 2 showed that accepting times without an offset leads to silent shifts (R-TIME-01 there).
+**P-05** Times are ISO 8601 in UTC with milliseconds and a `Z`, for example `2026-11-12T18:52:03.000Z`. A time with another offset, without milliseconds or that does not exist gets ERROR `BAD_TIME`. A value that is not a string at all (a number, `null`) is `BAD_TIME` as well, not `BAD_FIELD`: for a time field the form is the whole rule. `sent_at` is checked for its form only; the 60 s and 24 h window (P-11) is for `measured_at`. Project 2 showed that accepting times without an offset leads to silent shifts (R-TIME-01 there).
 
-**P-06** A missing required field gets ERROR `MISSING_FIELD` with the field's name; a field that is present but has a value that is not allowed (wrong JSON type, a device type that does not exist, parameters that do not fit the device type, `seq` below 1, a second HELLO) gets `BAD_FIELD`; an unknown `type`, or a `PAIR` sent by a sensor, gets `UNKNOWN_TYPE`; fields that are not listed here are ignored, so a newer sender can add fields without breaking an older receiver.
+**P-06** A missing required field gets ERROR `MISSING_FIELD` with the field's name; a field that is present but has a value that is not allowed (wrong JSON type, a device type that does not exist, parameters that do not fit the device type, `seq` below 1 or above 9223372036854775807, a heartbeat `status` that is neither OK nor NO_SIGNAL, a second HELLO) gets `BAD_FIELD`, whatever the wrong value is: a list or an object where text is expected is `BAD_FIELD` as well, never a crash; a `type` that is text but not a known one, or a `PAIR` sent by a sensor, gets `UNKNOWN_TYPE`; a `type` that is not text gets `BAD_FIELD`; fields that are not listed here are ignored, so a newer sender can add fields without breaking an older receiver.
 
 ## Versions
 
-**P-07** HELLO lists the versions the sensor supports in `versions`. The monitor answers with the highest version both support, in the ACK of HELLO; every later frame must carry that `v`. `v` is the integer itself: `true`, `1.0` and `"1"` are not version 1.
+**P-07** HELLO lists the versions the sensor supports in `versions`. The monitor answers with the highest version both support, in the ACK of HELLO; every later frame must carry that `v`. `v` is the integer itself: `true`, `1.0` and `"1"` are not version 1. The `v` of the HELLO is the integer too (otherwise `BAD_FIELD`) but is not compared with anything: the version of the connection comes from `versions`.
 - No common version: ERROR `UNSUPPORTED_VERSION`, then close.
 - A later frame with another `v`: ERROR `UNSUPPORTED_VERSION` for that frame only; the connection stays open (REQ-CON-01).
 
@@ -118,6 +119,8 @@ Example: a MEASUREMENT of 184 bytes is sent as the length `00 00 00 b8` followed
 **P-14** `seq` starts at 1 for a new device and goes up by 1 for each MEASUREMENT, across all parameters of the device. It is never reused: not after a reconnect, not after the sensor restarts, so the sensor stores its last `seq`.
 - Same `device` and `seq` with the same `parameter`, `value` and `measured_at`: a duplicate. ACK with status DUPLICATE, stored once (REQ-MEA-03).
 - Same `device` and `seq` with different content: ERROR `SEQ_CONFLICT`, refused, logged and counted. This catches a sensor that restarted its numbering, whose new readings would otherwise be thrown away as duplicates (R-ORD-04).
+- `seq` is an integer from 1 to 9223372036854775807 (2^63 − 1), the largest the monitor's buffer can hold; anything else is `BAD_FIELD` and the connection stays open.
+- "The same content" is judged on the value as it is stored, with one decimal: 72.04 sent again as 72.0 is a duplicate.
 - Readings may arrive in any order; the monitor forwards them all and the backend orders them by `measured_at` (REQ-MEA-04).
 - A gap in `seq` is logged and counted, not refused; it means readings were lost before the monitor.
 
