@@ -10,7 +10,7 @@ from pulseguard.clock import to_wire
 from pulseguard.protocol.framing import MAX_FRAME, VERSION, encode_frame
 from pulseguard.simulator.generator import Reading
 
-__all__ = ["MAX_FRAME", "VERSION", "encode_frame", "hello", "measurement", "heartbeat"]
+__all__ = ["MAX_FRAME", "VERSION", "encode_frame", "error", "hello", "measurement", "heartbeat"]
 
 
 def hello(
@@ -44,3 +44,14 @@ def measurement(device: str, reading: Reading, sent_at: datetime) -> dict[str, A
 def heartbeat(status: str, sent_at: datetime) -> dict[str, Any]:
     """`status` is OK, or NO_SIGNAL for a probe that is off (P-13)."""
     return {"v": VERSION, "type": "HEARTBEAT", "status": status, "sent_at": to_wire(sent_at)}
+
+
+def error(code: str, detail: str, sent_at: datetime) -> dict[str, Any]:
+    """What a sensor says when the monitor sent a frame it cannot read (P-02, P-04)."""
+    return {
+        "v": VERSION,
+        "type": "ERROR",
+        "code": code,
+        "detail": detail,
+        "sent_at": to_wire(sent_at),
+    }

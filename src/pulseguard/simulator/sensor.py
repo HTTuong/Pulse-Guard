@@ -166,15 +166,19 @@ class SensorClient:
             if not data:
                 return "peer_closed"
             frames, error = decoder.feed(data)
-            if error is not None:
-                return "bad_length"
-            for frame in frames:
+            for frame in frames:  # whole before a bad length, so valid: they count (P-02)
                 last_frame = loop.time()
                 try:
                     message = decode_object(frame)
-                except BadJson:
-                    continue  # the monitor sent rubbish; nothing to answer
+                except BadJson as problem:
+                    # P-04: say so and go on. The monitor logs an ERROR and does not answer it.
+                    await send([wire.error("BAD_JSON", str(problem), self.clock.now())])
+                    continue
                 await self._on_message(message, send)
+            if error is not None:
+                # P-02: say so and close; the next frame can no longer be found.
+                await send([wire.error("BAD_LENGTH", str(error), self.clock.now())])
+                return "bad_length"
 
     async def _on_message(
         self, message: dict[str, Any], send: Callable[[list[dict[str, Any]]], Awaitable[None]]
