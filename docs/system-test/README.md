@@ -52,4 +52,4 @@ The pinned F-11 test flipped for real when F-11 was fixed in d253, but at a diff
 
 - One session at a time. NFR-01 and NFR-02 (50 sessions) are not measured here; the alarm test checks the 5 s bound for one alarm only, and says so.
 - Real time: a tachycardia needs about 60 s to reach the HIGH band, so the suite takes minutes. It runs when asked, not on every test run.
-- Processes on one machine. No network faults between them yet (delay, loss); those come with the protocol tests (d258, d259).
+- Processes on one machine, with no network faults in this test. The link between sensor and monitor is tested with faults (a cut connection, one direction held, a monitor that is silent, answers that are lost, rubbish frames) in `tests/protocol` and `tests/sensor` (d259); the link from the monitor to the backend is not.

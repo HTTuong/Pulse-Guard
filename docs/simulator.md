@@ -34,7 +34,7 @@ A scenario is data (keyframes and no-signal intervals), so a new one is a new en
 ## Not here yet
 
 - Sending over TCP, resending without ACK and reconnecting: d248 and d249.
-- Fault injection (delay, drop, duplicate, reorder, disconnect, clock skew): added when the protocol tests need it (d258, d259).
+- Fault injection: a cut connection, a direction held for a while, lost answers, a silent monitor and a jump of the wall clock are done in the tests (`tests/sensor/faultproxy.py`, `tests/protocol/fakemonitor.py`, d259), not as options of the simulator. Not done: frames duplicated or reordered on the wire, and a sensor clock that runs fast or slow against the monitor's.
 
 ## The sensor client (d249)
 

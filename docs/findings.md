@@ -248,3 +248,21 @@ No numbered finding: the tests were written first and failed for the right reaso
 - **29 mutants, 28 caught.** The survivor is an equivalent one (see `protocol-tests.md`).
 - Full suite: 1113 passed, 8 skipped (the system tests, which need `PULSEGUARD_SYSTEM_TESTS=1`).
 
+## F-15: a sensor never told the monitor that a frame was rubbish, and threw away the answers that came before a bad length
+
+- Found: 2026-12-10, d259, by reading P-02 and P-04 as rules for the receiver, which is either side ("ERROR (both directions)"), and writing the test first. d258 had tested only the monitor as receiver. 5 tests failed before the fix: rubbish frames (1), a bad length of 0, 4097 and 2^32 - 1 (3), and answers in the same read as a bad length (1).
+- Cause: in the sensor's read loop a frame that is not JSON was skipped with the comment "nothing to answer", and a bad length closed the connection at once. Neither sent the ERROR the document asks for. The decoder returns the frames that were whole before a bad length ("they arrived intact and were valid"), but the sensor left the loop before it looked at them, so an ACK that came in the same read as a bad frame was lost.
+- Effect: small and latent since d249. A monitor that sent rubbish got no ERROR from the sensor, so it had nothing in its log to find the cause by. A lost ACK meant the reading was sent again and answered DUPLICATE, so no reading was lost or stored twice.
+- Status: fixed in d259. The sensor sends ERROR `BAD_JSON` and goes on, sends ERROR `BAD_LENGTH` and closes, and reads the frames before a bad length first. The monitor logs an ERROR from a sensor and does not answer it, so two sides cannot answer each other for ever. Each of three mutants that puts the old behaviour back failed a test.
+- Lesson: "the receiver" in a rule means both sides. A rule is tested once per receiver, not once.
+
+## Note: the protocol test suite, sensor side, d259
+
+- **All 20 rules have a test; the pending list is empty.** The sensor already had about 80 tests from d249 to d251. They got their rule marks (no test was changed), and 600 cases were added in `tests/protocol/test_sensor_rules.py` for what they could not show.
+- **The proxy could not keep a connection alive and silent at once.** To test the answer wait, the window of 50 and the limit of 1200 on the wire, the monitor must send heartbeats and answer nothing. A proxy that drops the answers also drops the heartbeats, and the sensor then closes the connection as silent. `ScriptedMonitor` does exactly what a test says: it pairs, sends heartbeats and answers only what the test gives it.
+- **P-17's last sentence had no test.** "The limit counts at all times, not only while disconnected" was written in d247 after a thought experiment, and checked only on the outbox with no connection. Now a monitor that sends heartbeats and answers nothing is on the wire: the queue stays at the limit, the oldest are dropped and counted, the sensor stays connected.
+- **Time is read on the wire, with the monotonic clock.** The first resend of a reading comes 3 s (scaled) after its first send, not before and not much later, and each resend starts the wait again. A jump of the wall clock of a day forward or an hour back neither fires nor stops it (P-18, the sensor's side).
+- **A wrong value in every field of every message the monitor sends** (6 kinds, 18 values): no crash and no wrong answer to a reading. Nothing found; this side was already sound.
+- **38 mutants, 38 caught** (outbox, backoff, sensor). In the first run 34 of 35 were caught. The survivor changed the first value of the silent timer to the wall clock; every older test had frames flowing, and the first frame resets that value, so it never mattered. A test with a monitor that accepts and says nothing killed it.
+- Full suite: 1713 passed and 8 skipped; with `PULSEGUARD_SYSTEM_TESTS=1` the 8 system tests passed too.
+

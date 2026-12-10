@@ -2,7 +2,7 @@
 
 The protocol between a sensor and the patient monitor of its bed, version 1. It is written so that each rule can be checked by a protocol test (d258, d259); rule ids `P-xx` are what those tests name, next to the requirement. Which test checks which rule: [`protocol-tests.md`](protocol-tests.md).
 
-Last updated: 2026-12-09 (limits of `type`, `status`, `seq` and the HELLO `v` made precise by the protocol tests, d258; before that BAD_FIELD, d248). Decided in ADR-002. The link from the patient monitor to the backend is HTTP and is specified in `api.md` (d238).
+Last updated: 2026-12-10 (a sensor answers a frame it cannot read as the monitor does, d259; before that the limits of `type`, `status`, `seq` and the HELLO `v` made precise by the protocol tests, d258; before that BAD_FIELD, d248). Decided in ADR-002. The link from the patient monitor to the backend is HTTP and is specified in `api.md` (d238).
 
 > PulseGuard is a simulated system for practising testing. It is not a medical device.
 
@@ -16,11 +16,11 @@ Last updated: 2026-12-09 (limits of `type`, `status`, `seq` and the HELLO `v` ma
 
 **P-01** Every message is one frame: a 4 byte unsigned big-endian length N, followed by exactly N bytes of UTF-8 JSON.
 
-**P-02** N must be from 1 to 4096. A frame with N = 0 or N > 4096 gets ERROR `BAD_LENGTH`, and the receiver closes the connection, because it can no longer trust where the next frame starts.
+**P-02** N must be from 1 to 4096. A frame with N = 0 or N > 4096 gets ERROR `BAD_LENGTH`, and the receiver closes the connection, because it can no longer trust where the next frame starts. Either side is a receiver: a sensor answers such a frame from the monitor the same way. Frames that were whole before the bad length arrived intact and are still read (d259).
 
 **P-03** A receiver must handle a frame split over several reads and several frames in one read. A frame that has started but is not complete within 5 s closes the connection.
 
-**P-04** The JSON must be a single object. A frame that is not valid UTF-8, not valid JSON, not an object, contains `NaN` or `Infinity`, has a number too large for a double (`1e999`), or repeats a key gets ERROR `BAD_JSON`; the connection stays open.
+**P-04** The JSON must be a single object. A frame that is not valid UTF-8, not valid JSON, not an object, contains `NaN` or `Infinity`, has a number too large for a double (`1e999`), or repeats a key gets ERROR `BAD_JSON`; the connection stays open. A sensor does the same for a frame from the monitor (d259).
 - Python's `json.loads` accepts `NaN` and keeps the last of repeated keys without an error (checked on 2026-11-12), and reads `1e999` as infinity (checked on 2026-11-25), so the decoder must reject all three on purpose.
 - An integer too large for a double, such as `1` followed by 400 digits, is valid JSON and is judged by the field it is in: `OUT_OF_RANGE` in `value`, `BAD_FIELD` in `seq`. A body nested so deep that the parser gives up is `BAD_JSON` too (d258).
 
