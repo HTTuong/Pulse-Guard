@@ -29,10 +29,12 @@ def seqs(readings: list[Reading]) -> list[int]:
 # ---- sending and the window (P-16) ---------------------------------------------------------
 
 
+@pytest.mark.rule("P-16", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_new_readings_are_sent_in_seq_order() -> None:
     assert seqs(filled(5).due(now=0)) == [1, 2, 3, 4, 5]
 
 
+@pytest.mark.rule("P-16", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_at_most_50_readings_wait_for_an_answer_and_the_rest_queue_in_order() -> None:
     box = filled(80)
     assert seqs(box.due(0)) == list(range(1, 51))
@@ -40,6 +42,7 @@ def test_at_most_50_readings_wait_for_an_answer_and_the_rest_queue_in_order() ->
     assert box.due(0.1) == []  # window full, nothing overdue
 
 
+@pytest.mark.rule("P-16", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_an_answer_opens_the_window_for_the_next_reading_in_seq_order() -> None:
     box = filled(80)
     box.due(0)
@@ -48,6 +51,7 @@ def test_an_answer_opens_the_window_for_the_next_reading_in_seq_order() -> None:
     assert seqs(box.due(0.1)) == [51, 52, 53]
 
 
+@pytest.mark.rule("P-16", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_a_reading_is_not_sent_again_before_the_answer_time_is_over() -> None:
     box = filled(2)
     box.due(0)
@@ -55,6 +59,7 @@ def test_a_reading_is_not_sent_again_before_the_answer_time_is_over() -> None:
     assert seqs(box.due(3.0)) == [1, 2]  # P-16: no answer within 3 s
 
 
+@pytest.mark.rule("P-16", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_an_overdue_reading_is_sent_again_with_the_same_seq_and_content() -> None:
     box = filled(1)
     (first,) = box.due(0)
@@ -64,6 +69,7 @@ def test_an_overdue_reading_is_sent_again_with_the_same_seq_and_content() -> Non
     assert len(box.due(6.0)) == 1 and box.resent == 2
 
 
+@pytest.mark.rule("P-16", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_overdue_readings_go_before_new_ones() -> None:
     box = filled(2, window=2)
     box.due(0)
@@ -76,6 +82,7 @@ def test_overdue_readings_go_before_new_ones() -> None:
 # ---- answers (P-15) ------------------------------------------------------------------------
 
 
+@pytest.mark.rule("P-15", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_a_reading_stays_until_answered() -> None:
     box = filled(3)
     box.due(0)
@@ -85,6 +92,7 @@ def test_a_reading_stays_until_answered() -> None:
     assert box.answered(2) and seqs([reading(s) for s in box.seqs()]) == [1, 3]
 
 
+@pytest.mark.rule("P-15", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_an_answer_for_a_reading_not_held_is_ignored() -> None:
     box = filled(2)
     assert not box.answered(99)
@@ -92,6 +100,7 @@ def test_an_answer_for_a_reading_not_held_is_ignored() -> None:
     assert box.seqs() == [2]
 
 
+@pytest.mark.rule("P-16", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_next_deadline_is_when_the_oldest_waiting_reading_is_overdue() -> None:
     box = filled(3)
     assert box.next_deadline() is None  # nothing waiting yet
@@ -106,6 +115,7 @@ def test_next_deadline_is_when_the_oldest_waiting_reading_is_overdue() -> None:
 # ---- reconnection (P-20) -------------------------------------------------------------------
 
 
+@pytest.mark.rule("P-20", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_after_a_lost_connection_every_waiting_reading_goes_at_once_oldest_first() -> None:
     box = filled(60)
     box.due(0)  # 50 waiting, 10 unsent
@@ -116,6 +126,7 @@ def test_after_a_lost_connection_every_waiting_reading_goes_at_once_oldest_first
     assert box.waiting == 50
 
 
+@pytest.mark.rule("P-20", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_resends_after_reconnect_come_before_new_readings_even_when_new_ones_arrived_offline() -> (
     None
 ):
@@ -126,6 +137,7 @@ def test_resends_after_reconnect_come_before_new_readings_even_when_new_ones_arr
     assert seqs(box.due(1)) == [1, 2, 3, 4]
 
 
+@pytest.mark.rule("P-20", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_a_connection_lost_with_nothing_waiting_changes_nothing() -> None:
     box = filled(2)
     box.connection_lost()
@@ -136,6 +148,7 @@ def test_a_connection_lost_with_nothing_waiting_changes_nothing() -> None:
 # ---- the limit (P-17) ----------------------------------------------------------------------
 
 
+@pytest.mark.rule("P-17", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_beyond_1200_readings_the_oldest_is_dropped_and_counted() -> None:
     box = filled(1200)
     assert box.dropped == 0
@@ -144,15 +157,18 @@ def test_beyond_1200_readings_the_oldest_is_dropped_and_counted() -> None:
     assert box.dropped == 2 and len(box) == 1200 and box.seqs()[0] == 3 and box.seqs()[-1] == 1202
 
 
+@pytest.mark.rule("P-17", "P-14", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_a_dropped_reading_leaves_a_gap_in_the_seqs_that_are_sent() -> None:
     box = filled(5, limit=3)
     assert seqs(box.due(0)) == [3, 4, 5]  # 1 and 2 are gone; the monitor will see the gap (P-14)
 
 
+@pytest.mark.rule("P-16", "P-17", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_the_default_limit_is_ten_minutes_of_a_pulse_oximeter() -> None:
     assert Outbox().limit == 1200 and Outbox().window == 50 and Outbox().ack_s == 3.0
 
 
+@pytest.mark.rule("P-14", "R-REC-01")
 def test_a_seq_is_never_reused_or_taken_back() -> None:
     box = filled(3)
     for bad in (3, 2, 1):
@@ -163,6 +179,7 @@ def test_a_seq_is_never_reused_or_taken_back() -> None:
 # ---- unpairing (P-10) ----------------------------------------------------------------------
 
 
+@pytest.mark.rule("P-10")
 def test_readings_measured_at_or_after_the_unassignment_are_dropped_the_rest_are_kept() -> None:
     box = filled(5)
     removed = box.discard_measured_from(T0 + timedelta(seconds=3))  # reading n is at T0 + n s
@@ -176,31 +193,37 @@ def delays(backoff: Backoff, count: int) -> list[float]:
     return [backoff.next_delay() for _ in range(count)]
 
 
+@pytest.mark.rule("P-19", "REQ-CON-04", "REQ-NFR-03", "R-REC-02", "R-TEST-01")
 def test_without_jitter_the_waits_are_1_2_4_8_16_then_30_for_ever() -> None:
     assert delays(Backoff(1, "SN", jitter=0), 9) == [1, 2, 4, 8, 16, 30, 30, 30, 30]
 
 
 @pytest.mark.parametrize("seed", range(20))
+@pytest.mark.rule("P-19", "REQ-CON-04", "REQ-NFR-03", "R-REC-02", "R-TEST-01")
 def test_every_wait_is_within_10_percent_of_its_step(seed: int) -> None:
     for got, base in zip(delays(Backoff(seed, "SN"), 12), [1, 2, 4, 8, 16] + [30] * 7, strict=True):
         assert 0.9 * base <= got <= 1.1 * base
 
 
+@pytest.mark.rule("P-19", "REQ-CON-04", "REQ-NFR-03", "R-REC-02", "R-TEST-01")
 def test_the_same_seed_and_device_give_the_same_waits() -> None:
     assert delays(Backoff(7, "SN-1"), 10) == delays(Backoff(7, "SN-1"), 10)
 
 
+@pytest.mark.rule("P-19", "REQ-CON-04", "REQ-NFR-03", "R-REC-02", "R-TEST-01")
 def test_another_seed_or_another_device_gives_other_jitter() -> None:
     base = delays(Backoff(7, "SN-1"), 10)
     assert base != delays(Backoff(8, "SN-1"), 10)
     assert base != delays(Backoff(7, "SN-2"), 10)
 
 
+@pytest.mark.rule("P-19", "REQ-CON-04", "REQ-NFR-03", "R-REC-02", "R-TEST-01")
 def test_jitter_actually_varies() -> None:
     waits = delays(Backoff(3, "SN"), 40)[5:]  # all at the 30 s step
     assert len({round(w, 6) for w in waits}) > 30 and min(waits) < 30 < max(waits)
 
 
+@pytest.mark.rule("P-19", "REQ-CON-04", "REQ-NFR-03", "R-REC-02", "R-TEST-01")
 def test_reset_starts_at_1_s_again_but_the_jitter_goes_on() -> None:
     plain = Backoff(5, "SN")
     first_round = delays(plain, 3)
@@ -210,11 +233,13 @@ def test_reset_starts_at_1_s_again_but_the_jitter_goes_on() -> None:
     assert second_round != first_round  # not the same three numbers: the generator was not reset
 
 
+@pytest.mark.rule("P-19", "REQ-CON-04", "REQ-NFR-03", "R-REC-02", "R-TEST-01")
 def test_scale_shrinks_every_wait_by_the_same_factor() -> None:
     full, small = delays(Backoff(9, "SN"), 8), delays(Backoff(9, "SN", scale=0.01), 8)
     assert small == pytest.approx([w * 0.01 for w in full])
 
 
+@pytest.mark.rule("P-19", "REQ-CON-04", "REQ-NFR-03", "R-REC-02", "R-TEST-01")
 def test_the_seeding_does_not_depend_on_the_process() -> None:
     # Taken from a real run; changes if the seed were mixed with hash() of a string.
     assert delays(Backoff(1, "SN-PO-0001"), 3) == pytest.approx(

@@ -10,9 +10,9 @@ import pytest
 from tests.monitor.helpers import PAIRING, Rig, raw, run
 from tests.protocol.rulemap import DOC, ROOT, marked_tests, render_matrix, rules_in_doc
 
-# Rules whose tests come in d259 (the sensor's side; P-18 has the monitor's side already). The list
-# may only shrink: the second test fails when a rule in it gets a test, so it cannot be forgotten.
-PENDING = {"P-15", "P-16", "P-17", "P-19", "P-20"}
+# Rules that have no test yet. It was five long (the sensor's side) until d259 and may only
+# shrink: the second test fails when a rule in it gets a test, so it cannot be forgotten.
+PENDING: set[str] = set()
 MATRIX_DOC = ROOT / "docs" / "protocol-tests.md"
 MATRIX_START, MATRIX_END = "<!-- matrix:start -->", "<!-- matrix:end -->"
 

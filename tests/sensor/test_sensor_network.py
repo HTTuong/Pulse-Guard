@@ -59,6 +59,7 @@ def make_sensor(
     scenario: Scenario | None = None,
     seed: int = 1,
     first_seq: int = 1,
+    clock: FakeClock = CLOCK,
     **kwargs: Any,
 ) -> SensorClient:
     # One simulated 20 ms per tick, so measured_at stays near the monitor's fixed clock.
@@ -66,7 +67,7 @@ def make_sensor(
         DEVICE, "PULSE_OXIMETER", scenario or scenario_named("normal"), seed, NOW,
         interval=timedelta(milliseconds=20), first_seq=first_seq,
     )  # fmt: skip
-    return SensorClient("127.0.0.1", port, sim, CLOCK, seed, config, ticks, **kwargs)
+    return SensorClient("127.0.0.1", port, sim, clock, seed, config, ticks, **kwargs)
 
 
 @asynccontextmanager
@@ -98,6 +99,7 @@ def stored(server: MonitorServer) -> list[int]:
 # ---- the plain path ------------------------------------------------------------------------
 
 
+@pytest.mark.rule("P-15", "P-14", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_every_reading_is_delivered_once_and_acknowledged_on_a_quiet_network() -> None:
     async def test() -> None:
         server, port = await serve()
@@ -114,6 +116,7 @@ def test_every_reading_is_delivered_once_and_acknowledged_on_a_quiet_network() -
     go(test)
 
 
+@pytest.mark.rule("P-08", "P-09", "P-20", "REQ-CON-02")
 def test_the_wire_order_is_hello_then_pair_then_readings_and_the_sensor_acks_pair() -> None:
     async def test() -> None:
         server, mport = await serve()
@@ -138,6 +141,7 @@ def test_the_wire_order_is_hello_then_pair_then_readings_and_the_sensor_acks_pai
 # ---- not paired (P-09) ---------------------------------------------------------------------
 
 
+@pytest.mark.rule("P-09")
 def test_a_sensor_that_is_not_paired_sends_no_reading_until_it_is_paired() -> None:
     async def test() -> None:
         server, mport = await serve(pairs={})
@@ -162,6 +166,7 @@ def test_a_sensor_that_is_not_paired_sends_no_reading_until_it_is_paired() -> No
 # ---- reconnection (P-19, P-20) -------------------------------------------------------------
 
 
+@pytest.mark.rule("P-19", "P-17", "P-15", "REQ-CON-04", "REQ-NFR-03", "R-REC-02", "R-TEST-01")
 def test_with_no_monitor_the_sensor_retries_with_growing_waits_and_keeps_every_reading() -> None:
     async def test() -> None:
         port = free_port()
@@ -181,6 +186,7 @@ def test_with_no_monitor_the_sensor_retries_with_growing_waits_and_keeps_every_r
     go(test)
 
 
+@pytest.mark.rule("P-19", "REQ-CON-04", "REQ-NFR-03", "R-REC-02", "R-TEST-01")
 def test_the_waits_are_the_seeded_backoff_and_the_same_for_the_same_seed() -> None:
     async def one_run(seed: int) -> list[float]:
         recorded: list[float] = []
@@ -211,6 +217,7 @@ def test_the_waits_are_the_seeded_backoff_and_the_same_for_the_same_seed() -> No
     go(test)
 
 
+@pytest.mark.rule("P-19", "REQ-CON-04", "REQ-NFR-03", "R-REC-02", "R-TEST-01")
 def test_the_backoff_starts_again_at_one_second_after_a_connection_that_got_its_handshake() -> None:
     async def test() -> None:
         port = free_port()
@@ -237,6 +244,7 @@ def test_the_backoff_starts_again_at_one_second_after_a_connection_that_got_its_
     go(test)
 
 
+@pytest.mark.rule("P-15", "P-16", "P-20", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_readings_unanswered_when_the_connection_is_cut_are_sent_again_and_stored_once() -> None:
     async def test() -> None:
         server, mport = await serve()
@@ -267,6 +275,7 @@ def test_readings_unanswered_when_the_connection_is_cut_are_sent_again_and_store
     go(test)
 
 
+@pytest.mark.rule("P-20", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_after_reconnecting_the_resends_come_before_new_readings() -> None:
     async def test() -> None:
         server, mport = await serve()
@@ -293,6 +302,7 @@ def test_after_reconnecting_the_resends_come_before_new_readings() -> None:
     go(test)
 
 
+@pytest.mark.rule("P-16", "P-14", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_answers_that_come_late_cause_resends_and_nothing_is_stored_twice() -> None:
     async def test() -> None:
         server, mport = await serve()
@@ -318,6 +328,7 @@ def test_answers_that_come_late_cause_resends_and_nothing_is_stored_twice() -> N
     go(test)
 
 
+@pytest.mark.rule("P-19", "REQ-CON-04", "REQ-NFR-03", "R-REC-02", "R-TEST-01")
 def test_a_monitor_that_goes_silent_makes_the_sensor_close_and_reconnect() -> None:
     async def test() -> None:
         server, mport = await serve()
@@ -338,6 +349,7 @@ def test_a_monitor_that_goes_silent_makes_the_sensor_close_and_reconnect() -> No
     go(test)
 
 
+@pytest.mark.rule("P-19", "REQ-CON-04", "REQ-NFR-03", "R-REC-02", "R-TEST-01")
 def test_the_monitor_closing_the_connection_is_met_with_a_reconnect() -> None:
     async def test() -> None:
         server, mport = await serve()
@@ -388,6 +400,7 @@ def test_pinned_readings_acknowledged_before_a_monitor_restart_are_gone_from_the
 # ---- the limit (P-17) ----------------------------------------------------------------------
 
 
+@pytest.mark.rule("P-17", "P-14", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_with_no_monitor_only_the_newest_readings_are_kept_and_the_monitor_sees_the_gap() -> None:
     async def test() -> None:
         port = free_port()
@@ -411,6 +424,7 @@ def test_with_no_monitor_only_the_newest_readings_are_kept_and_the_monitor_sees_
 # ---- unpairing (P-10) ----------------------------------------------------------------------
 
 
+@pytest.mark.rule("P-10", "R-REC-01")
 def test_the_sensor_stops_measuring_when_unpaired_and_goes_on_without_reusing_a_seq() -> None:
     async def test() -> None:
         server, port = await serve()
@@ -439,6 +453,7 @@ def test_the_sensor_stops_measuring_when_unpaired_and_goes_on_without_reusing_a_
     go(test)
 
 
+@pytest.mark.rule("P-10", "R-REC-01")
 def test_a_sensor_unpaired_while_away_sends_what_it_measured_before_and_nothing_after() -> None:
     """F-11: after UNPAIRED the sensor stopped sending at all, so the readings it held from
     before the unassignment stayed in its outbox for ever (P-10 says it sends them)."""
@@ -468,6 +483,7 @@ def test_a_sensor_unpaired_while_away_sends_what_it_measured_before_and_nothing_
 # ---- NO_SIGNAL (P-13) ----------------------------------------------------------------------
 
 
+@pytest.mark.rule("P-13")
 def test_a_probe_that_is_off_sends_heartbeats_with_no_signal_and_no_readings() -> None:
     async def test() -> None:
         off = Scenario("off", (Keyframe(0, 72, 97, 16),), no_signal=((0.2, 0.6),))
@@ -505,6 +521,7 @@ def test_a_sensor_with_almost_nothing_to_send_still_connects_and_finishes(ticks:
 # ---- a sensor that restarts (F-10, P-14) ---------------------------------------------------
 
 
+@pytest.mark.rule("P-14", "R-REC-01")
 def test_a_restarted_sensor_continues_its_seq_from_its_store_and_nothing_is_refused(
     tmp_path: Any,
 ) -> None:
@@ -532,6 +549,7 @@ def test_a_restarted_sensor_continues_its_seq_from_its_store_and_nothing_is_refu
     go(test)
 
 
+@pytest.mark.rule("P-14", "R-REC-01")
 def test_without_its_store_a_restarted_sensor_is_refused_as_a_seq_conflict() -> None:
     """What F-10 looked like on the ward: the monitor is right to refuse (R-ORD-04)."""
 

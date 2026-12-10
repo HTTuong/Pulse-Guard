@@ -37,12 +37,14 @@ def feed(client: SensorClient, message: dict[str, Any]) -> Sent:
     return sent
 
 
+@pytest.mark.rule("P-15", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_an_ack_removes_the_reading_and_counts_its_status() -> None:
     client = sensor_with(3)
     feed(client, {"type": "ACK", "ack": "MEASUREMENT", "seq": 2, "status": "DUPLICATE"})
     assert client.outbox.seqs() == [1, 3] and client.answers == {"DUPLICATE": 1}
 
 
+@pytest.mark.rule("P-15", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_an_error_with_a_seq_ends_the_resend_of_that_reading() -> None:
     client = sensor_with(3)
     feed(client, {"type": "ERROR", "code": "OUT_OF_RANGE", "seq": 1})
@@ -50,6 +52,7 @@ def test_an_error_with_a_seq_ends_the_resend_of_that_reading() -> None:
     assert [r.seq for r in client.outbox.due(100)] == [2, 3]  # 1 is never sent again
 
 
+@pytest.mark.rule("P-15", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_an_error_without_a_seq_removes_nothing() -> None:
     client = sensor_with(2)
     feed(client, {"type": "ERROR", "code": "NOT_PAIRED"})
@@ -57,6 +60,7 @@ def test_an_error_without_a_seq_removes_nothing() -> None:
 
 
 @pytest.mark.parametrize("seq", [99, 0, -1, "1", None, 1.0, True, [1]])
+@pytest.mark.rule("P-15", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_an_answer_for_a_seq_that_is_not_held_or_not_an_integer_removes_nothing(seq: Any) -> None:
     for kind in ({"type": "ACK", "ack": "MEASUREMENT", "status": "STORED"}, {"type": "ERROR"}):
         client = sensor_with(2)
@@ -64,6 +68,7 @@ def test_an_answer_for_a_seq_that_is_not_held_or_not_an_integer_removes_nothing(
         assert client.outbox.seqs() == [1, 2], (kind, seq)
 
 
+@pytest.mark.rule("P-15", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_a_repeated_ack_is_counted_once() -> None:
     client = sensor_with(1)
     for _ in range(3):
@@ -71,6 +76,7 @@ def test_a_repeated_ack_is_counted_once() -> None:
     assert client.answers == {"STORED": 1}
 
 
+@pytest.mark.rule("P-09")
 def test_pair_paired_starts_measuring_and_is_acknowledged_with_ack_pair() -> None:
     client = sensor_with(0)
     client.measuring = False
@@ -79,6 +85,7 @@ def test_pair_paired_starts_measuring_and_is_acknowledged_with_ack_pair() -> Non
     assert [(f["type"], f["ack"]) for f in sent.frames] == [("ACK", "PAIR")]
 
 
+@pytest.mark.rule("P-10")
 def test_pair_unpaired_stops_measuring_and_drops_readings_measured_since() -> None:
     client = sensor_with(5)  # reading n was measured at NOW + n s
     client.paired = True
@@ -91,6 +98,7 @@ def test_pair_unpaired_stops_measuring_and_drops_readings_measured_since() -> No
     assert [(f["type"], f["ack"]) for f in sent.frames] == [("ACK", "PAIR")]
 
 
+@pytest.mark.rule("P-09", "P-10")
 def test_pair_with_an_unknown_status_is_ignored_without_an_ack() -> None:
     client = sensor_with(1)
     sent = feed(client, {"type": "PAIR", "status": "MAYBE"})
