@@ -1,5 +1,7 @@
 # PulseGuard
 
+[![CI](https://github.com/HTTuong/Pulse-Guard/actions/workflows/ci.yml/badge.svg)](https://github.com/HTTuong/Pulse-Guard/actions/workflows/ci.yml)
+
 A simulated wireless patient monitoring system for hospital wards, built to practise testing of device communication, alarm logic and patient safety risks.
 
 > PulseGuard is not a medical device and must never be used to monitor a real patient. All data is synthetic. It is not affiliated with or endorsed by any manufacturer.
@@ -49,6 +51,8 @@ mypy
 export PULSEGUARD_TEST_ADMIN_URL=postgresql+psycopg://pulseguard:change-me@localhost:5434/postgres
 pytest
 ```
+
+The same checks run on GitHub for every push and pull request, and the system tests every night: [`docs/ci.md`](docs/ci.md).
 
 Tests marked `db` create and drop their own databases through `PULSEGUARD_TEST_ADMIN_URL` and are skipped when it is not set.
 
