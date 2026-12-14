@@ -9,6 +9,7 @@ from datetime import datetime
 
 from sqlalchemy import text
 
+from tests import factories
 from tests.ward import NURSE_W2, Ward, bed
 
 
@@ -16,7 +17,7 @@ def admit_w2(ward: Ward, number: int, bed_number: int) -> str:
     """Patient `number` in bed W2-B`bed_number`, admitted by the nurse of W2."""
     patient = ward.client(NURSE_W2).post(
         "/api/v1/patients",
-        json={"mrn": f"TEST-{number:04d}", "given_name": "Eino", "family_name": "Example"},
+        json=factories.patient(number, given_name="Eino"),
     )
     assert patient.status_code == 201, patient.text
     response = ward.client(NURSE_W2).post(

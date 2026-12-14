@@ -10,7 +10,8 @@ from datetime import timedelta
 
 import pytest
 
-from tests.ingest.bed import Bed, assign, equipped_bed, reading
+from tests.factories import reading
+from tests.ingest.bed import Bed, assign, equipped_bed
 from tests.ward import NURSE_W1, Ward
 
 pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-MEA-06", "R-ISO-01")]

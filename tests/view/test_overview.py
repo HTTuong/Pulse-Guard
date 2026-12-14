@@ -9,7 +9,8 @@ import pytest
 
 from pulseguard.clock import to_wire
 from tests.alarms.test_watchdog import Stay
-from tests.ingest.bed import equipped_bed, reading
+from tests.factories import reading
+from tests.ingest.bed import equipped_bed
 from tests.view.world import admit_w2, insert_alarm
 from tests.ward import ADMIN, NURSE_W1, NURSE_W2, PHYSICIAN_W1, TECHNICIAN, W1, W2, Ward
 

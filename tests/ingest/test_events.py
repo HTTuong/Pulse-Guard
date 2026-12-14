@@ -7,7 +7,8 @@ from typing import Any
 import pytest
 
 from pulseguard.clock import to_wire
-from tests.ingest.bed import Bed, equipped_bed, later, reading
+from tests.factories import reading
+from tests.ingest.bed import Bed, equipped_bed, later
 from tests.ward import NURSE_W1, TECHNICIAN, Ward
 
 pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-CON-05")]

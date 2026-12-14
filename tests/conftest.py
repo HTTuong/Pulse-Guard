@@ -16,6 +16,8 @@ from alembic.config import Config
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
+from tests.ordering import reorder
+
 ROOT = Path(__file__).resolve().parent.parent
 
 # Every app built in the tests signs tokens with this fixed, fake secret.
@@ -31,6 +33,19 @@ class FakeClock:
 
     def now(self) -> datetime:
         return self.current
+
+
+def pytest_report_header(config: pytest.Config) -> str | None:
+    setting = os.environ.get("PULSEGUARD_TEST_ORDER")
+    return f"test order: {setting}" if setting else None
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """With PULSEGUARD_TEST_ORDER set, runs the tests in that order (tests/ordering.py)."""
+    try:
+        items[:] = reorder(items, os.environ.get("PULSEGUARD_TEST_ORDER"))
+    except ValueError as error:
+        raise pytest.UsageError(str(error)) from error
 
 
 @pytest.fixture(autouse=True)

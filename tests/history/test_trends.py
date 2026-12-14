@@ -9,7 +9,8 @@ from httpx import Response
 
 from pulseguard.access.actor import Actor
 from pulseguard.clock import to_wire
-from tests.ingest.bed import Bed, Pulse, equipped_bed, reading
+from tests.factories import reading
+from tests.ingest.bed import Bed, Pulse, equipped_bed
 from tests.ward import NURSE_W1, NURSE_W2, PHYSICIAN_W1, TECHNICIAN, Ward
 
 pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-VIEW-03", "REQ-MEA-04")]

@@ -11,7 +11,8 @@ from fastapi.testclient import TestClient
 from pulseguard.access.actor import Actor, current_actor
 from pulseguard.api.app import create_app
 from pulseguard.db import make_engine
-from tests.ingest.bed import Bed, Pulse, equipped_bed, reading
+from tests.factories import reading
+from tests.ingest.bed import Bed, Pulse, equipped_bed
 from tests.ward import NURSE_W1, NURSE_W2, PHYSICIAN_W1, TECHNICIAN, Ward
 
 pytestmark = [

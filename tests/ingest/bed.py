@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from httpx import Response
 
 from pulseguard.clock import to_wire
+from tests.factories import reading
 from tests.ward import NURSE_W1, TECHNICIAN, Ward
 
 
@@ -63,25 +64,6 @@ def equipped_bed(ward: Ward, number: int, sensors: bool = True) -> Bed:
             assign(ward, session, device)
             bed.device_ids[serial] = device
     return bed
-
-
-def reading(
-    device: str,
-    seq: int,
-    at: datetime,
-    parameter: str = "PR",
-    value: object = 72,
-    unit: str | None = None,
-) -> dict[str, object]:
-    units = {"PR": "beats/min", "SPO2": "%", "RR": "breaths/min"}
-    return {
-        "device": device,
-        "seq": seq,
-        "parameter": parameter,
-        "value": value,
-        "unit": unit or units.get(parameter, "?"),
-        "measured_at": to_wire(at),
-    }
 
 
 def later(ward: Ward, seconds: float) -> datetime:

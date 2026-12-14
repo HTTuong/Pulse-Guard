@@ -2,11 +2,12 @@
 
 import pytest
 
+from tests.factories import patient
 from tests.ward import NURSE_W1, PHYSICIAN_W1, Ward
 
 pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-SES-01")]
 
-VALID = {"mrn": "TEST-0001", "given_name": "Aino", "family_name": "Example", "birth_year": 1950}
+VALID = patient(1, birth_year=1950)
 
 
 def test_nurse_registers_a_patient(ward: Ward) -> None:

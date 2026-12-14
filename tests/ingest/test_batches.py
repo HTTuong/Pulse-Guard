@@ -7,7 +7,8 @@ from datetime import timedelta
 import pytest
 
 from pulseguard.clock import to_wire
-from tests.ingest.bed import Bed, equipped_bed, later, reading
+from tests.factories import reading
+from tests.ingest.bed import Bed, equipped_bed, later
 from tests.ward import Ward
 
 pytestmark = [

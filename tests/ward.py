@@ -21,6 +21,7 @@ from pulseguard.api.app import create_app
 from pulseguard.db import make_engine, make_sessionmaker
 from tests.conftest import TEST_JWT_SECRET, FakeClock
 from tests.contract import Contract
+from tests.factories import device, patient
 
 CONTRACT = Contract.load(Path(__file__).resolve().parent.parent / "docs" / "openapi.yaml")
 CONTRACT_LOG = os.environ.get("PULSEGUARD_CONTRACT_LOG")  # record instead of failing (d255)
@@ -122,7 +123,7 @@ class Ward:
     def new_patient(self, number: int) -> str:
         response = self.client(NURSE_W1).post(
             "/api/v1/patients",
-            json={"mrn": f"TEST-{number:04d}", "given_name": "Aino", "family_name": "Example"},
+            json=patient(number),
         )
         assert response.status_code == 201, response.text
         return str(response.json()["id"])
@@ -137,9 +138,7 @@ class Ward:
         return str(response.json()["id"])
 
     def new_device(self, serial: str, kind: str) -> str:
-        response = self.client(TECHNICIAN).post(
-            "/api/v1/devices", json={"serial": serial, "kind": kind}
-        )
+        response = self.client(TECHNICIAN).post("/api/v1/devices", json=device(serial, kind))
         assert response.status_code == 201, response.text
         return str(response.json()["id"])
 
