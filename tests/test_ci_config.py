@@ -13,6 +13,8 @@ from typing import Any
 import pytest
 import yaml
 
+pytestmark = pytest.mark.meta
+
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 
@@ -128,3 +130,21 @@ def test_every_job_has_a_time_limit_so_a_hung_test_cannot_run_for_six_hours() ->
 def test_a_new_push_to_the_same_branch_cancels_the_run_before_it() -> None:
     assert workflow()["concurrency"]["cancel-in-progress"] is True
     assert "github.ref" in workflow()["concurrency"]["group"]
+
+
+@pytest.mark.parametrize("job", ["test", "system"])
+def test_a_job_that_runs_tests_keeps_the_junit_report_even_when_a_test_fails(job: str) -> None:
+    """pytest writes `reports/junit.xml` (pyproject.toml); the job uploads it after the tests,
+    also after a failure, because a report of a red run is the one somebody opens."""
+    options = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"][
+        "pytest"
+    ]["ini_options"]
+    assert "--junitxml=reports/junit.xml" in options["addopts"]
+    uploads = [s for s in jobs()[job]["steps"] if s.get("uses", "").startswith("actions/upload-")]
+    assert len(uploads) == 1
+    upload = uploads[0]
+    assert upload["if"] == "always()"
+    assert upload["with"]["path"] == "reports/junit.xml"
+    assert upload["with"]["if-no-files-found"] == "error"
+    steps = jobs()[job]["steps"]
+    assert steps.index(upload) > max(i for i, s in enumerate(steps) if "pytest" in s.get("run", ""))

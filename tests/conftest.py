@@ -6,7 +6,7 @@ Each test that asks for `fresh_database_url` gets its own empty database, droppe
 
 import os
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -31,6 +31,17 @@ class FakeClock:
 
     def now(self) -> datetime:
         return self.current
+
+
+@pytest.fixture(autouse=True)
+def _requirements_in_the_junit_report(
+    request: pytest.FixtureRequest, record_property: Callable[[str, object], None]
+) -> None:
+    """Writes the ids a test is marked with (`rule`, on the test, its class or its file) into the
+    JUnit XML as the property `rules`, so a report says which requirement each result is about."""
+    ids = sorted({arg for mark in request.node.iter_markers("rule") for arg in mark.args})
+    if ids:
+        record_property("rules", ",".join(ids))
 
 
 @pytest.fixture

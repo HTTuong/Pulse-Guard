@@ -53,9 +53,12 @@ files = ["src", "tests", "migrations", "labs"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers"
+addopts = "-ra --strict-markers --junitxml=reports/junit.xml"
+junit_family = "xunit2"
+junit_suite_name = "pulseguard"
 markers = [
   "db: needs a PostgreSQL server, given by PULSEGUARD_TEST_ADMIN_URL",
   "system: starts the real processes; runs with PULSEGUARD_SYSTEM_TESTS=1 (tests/system, d252)",
-  "rule(*ids): the protocol rules (P-xx), requirements and risks a test checks (docs/protocol-tests.md, d258)",
+  "rule(*ids): the protocol rules (P-xx), requirements (REQ-...) and risks (R-...) a test checks (docs/protocol-tests.md, docs/traceability.md)",
+  "meta: the test checks the project itself (API conventions, schema, CI, an experiment), not a requirement (docs/traceability.md)",
 ]
