@@ -14,7 +14,12 @@ from pulseguard.db import make_engine
 from tests.ingest.bed import Bed, Pulse, equipped_bed, reading
 from tests.ward import NURSE_W1, NURSE_W2, PHYSICIAN_W1, TECHNICIAN, Ward
 
-pytestmark = pytest.mark.db
+pytestmark = [
+    pytest.mark.db,
+    pytest.mark.rule(
+        "REQ-ALM-01", "REQ-ALM-02", "REQ-ALM-03", "REQ-ALM-04", "REQ-ALM-08", "R-REC-04"
+    ),
+]
 PO, RR = "SN-PO-0001", "SN-RR-0001"
 
 

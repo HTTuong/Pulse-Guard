@@ -10,7 +10,7 @@ from pulseguard.clock import to_wire
 from tests.ingest.bed import Bed, equipped_bed, later, reading
 from tests.ward import NURSE_W1, TECHNICIAN, Ward
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-CON-05")]
 PO, RR, PM = "SN-PO-0001", "SN-RR-0001", "SN-PM-0001"
 
 

@@ -14,7 +14,7 @@ from pulseguard.models import Alarm, AlarmEvent
 from tests.ingest.bed import Bed, Pulse, equipped_bed
 from tests.ward import NURSE_W1, NURSE_W2, Ward
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-VIEW-03", "REQ-ALM-03")]
 
 
 @pytest.fixture

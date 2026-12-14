@@ -27,6 +27,8 @@ from pulseguard.simulator.scenarios import scenario_named
 from tests.conftest import FakeClock
 from tests.monitor.helpers import DEVICE, NOW, PAIRING, heartbeat, hello, measurement
 
+pytestmark = pytest.mark.rule("REQ-CON-01", "REQ-CON-02", "REQ-CON-05", "REQ-DEV-05")
+
 FAST = MonitorConfig(
     serial="MON-TEST", hello_s=0.4, frame_s=0.4, heartbeat_s=0.1, silent_s=0.6, pair_check_s=0.1
 )
@@ -393,7 +395,7 @@ def test_the_monitor_sends_a_heartbeat_every_interval_even_when_nothing_else_is_
     scenario(test, config=MonitorConfig(**{**FAST.__dict__, "silent_s": 30.0}))
 
 
-@pytest.mark.rule("P-18", "R-TIME-01")
+@pytest.mark.rule("P-18", "R-ORD-03")
 def test_a_change_of_the_wall_clock_does_not_fire_or_stop_a_timer() -> None:
     async def test(rig: Rig) -> None:
         async with rig.client() as c:

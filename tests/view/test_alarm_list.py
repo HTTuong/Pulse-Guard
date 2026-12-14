@@ -8,7 +8,7 @@ import pytest
 from tests.view.world import admit_w2, insert_alarm
 from tests.ward import ADMIN, NURSE_W1, NURSE_W2, PHYSICIAN_W1, TECHNICIAN, W2, Ward
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-VIEW-02", "REQ-ALM-08")]
 
 
 def listed(ward: Ward, actor: object = NURSE_W1, **params: object) -> list[str]:

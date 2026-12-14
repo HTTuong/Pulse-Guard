@@ -15,7 +15,7 @@ from tests.conftest import TEST_JWT_SECRET
 from tests.ingest.bed import equipped_bed
 from tests.ward import Ward
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-ALM-05")]
 
 
 def technical_alarms(ward: Ward) -> int:

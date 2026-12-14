@@ -13,6 +13,8 @@ from pulseguard.simulator import wire
 from pulseguard.simulator.generator import SensorSimulator, Tick
 from pulseguard.simulator.scenarios import Keyframe, Scenario, scenario_named
 
+pytestmark = pytest.mark.rule("REQ-NFR-03", "REQ-MEA-01")
+
 START = datetime(2026, 11, 12, 18, 52, 0, tzinfo=UTC)
 
 

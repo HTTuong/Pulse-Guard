@@ -4,7 +4,7 @@ import pytest
 
 from tests.ward import TECHNICIAN, Ward
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.meta]
 
 
 def page(ward: Ward, **params: object) -> dict[str, object]:

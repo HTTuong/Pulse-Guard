@@ -7,6 +7,8 @@ import pytest
 from pulseguard.protocol.codec import BadJson, decode_object, parse_wire_time
 from pulseguard.protocol.framing import MAX_FRAME, FrameDecoder, encode_frame
 
+pytestmark = pytest.mark.rule("REQ-CON-01")
+
 
 def frame(body: bytes) -> bytes:
     return struct.pack(">I", len(body)) + body

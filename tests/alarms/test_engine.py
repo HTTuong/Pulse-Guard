@@ -13,6 +13,8 @@ import pytest
 from pulseguard.alarms.engine import OpenAlarm, Outcome, Side, SideState, band, step, watched_sides
 from pulseguard.alarms.limits import DEFAULT_LIMITS
 
+pytestmark = pytest.mark.rule("REQ-ALM-01", "REQ-ALM-02", "REQ-ALM-04")
+
 T0 = datetime(2026, 11, 19, 8, 0, tzinfo=UTC)
 
 

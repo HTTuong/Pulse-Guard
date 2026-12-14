@@ -4,6 +4,8 @@ import pytest
 
 from pulseguard.clock import to_wire
 
+pytestmark = pytest.mark.meta
+
 
 def test_wire_format_is_utc_with_milliseconds_and_z() -> None:
     helsinki_winter = timezone(timedelta(hours=2))

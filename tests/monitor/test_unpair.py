@@ -3,6 +3,8 @@
 import asyncio
 from datetime import timedelta
 
+import pytest
+
 from pulseguard.clock import to_wire
 from tests.monitor.helpers import (
     DEVICE,
@@ -17,6 +19,8 @@ from tests.monitor.helpers import (
 )
 from tests.monitor.test_server import Rig as ServerRig
 from tests.monitor.test_server import scenario
+
+pytestmark = pytest.mark.rule("REQ-DEV-05", "REQ-MEA-06")
 
 UNPAIR_AT = NOW - timedelta(seconds=10)
 

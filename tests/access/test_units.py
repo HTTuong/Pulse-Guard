@@ -7,7 +7,7 @@ import pytest
 
 from tests.ward import ADMIN, NURSE_W1, NURSE_W2, PHYSICIAN_W1, TECHNICIAN, Ward, bed
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-SES-01", "REQ-ACC-02")]
 
 
 def units(ward: Ward, actor: object) -> list[dict[str, object]]:

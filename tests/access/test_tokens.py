@@ -12,6 +12,8 @@ import pytest
 from pulseguard.access import tokens
 from pulseguard.access.passwords import hash_password, verify_password
 
+pytestmark = pytest.mark.rule("REQ-ACC-01")
+
 SECRET = "a-test-secret-that-is-long-enough-0123456789"
 USER = uuid.UUID("30000000-0000-0000-0000-000000000001")
 NOW = datetime(2026, 11, 19, 8, 0, tzinfo=UTC)

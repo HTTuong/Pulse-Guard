@@ -9,6 +9,8 @@ import pytest
 from pulseguard.alarms.history import history_problems
 from pulseguard.models import Alarm, AlarmEvent
 
+pytestmark = pytest.mark.rule("REQ-ALM-03")
+
 T0 = datetime(2026, 11, 20, 8, 0, tzinfo=UTC)
 NURSE = uuid.UUID("30000000-0000-0000-0000-000000000001")
 

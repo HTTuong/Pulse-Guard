@@ -4,8 +4,12 @@ REQ-SES-04): nothing is lost on the way, and the station sees the patient in the
 from datetime import UTC, datetime
 from typing import Any
 
+import pytest
+
 from tests.system.harness import System, eventually, parse
 from tests.system.test_stay import assert_no_reading_lost, started
+
+pytestmark = pytest.mark.rule("REQ-SES-04")
 
 OXIMETER = {"SN-PO-0008": "PULSE_OXIMETER"}
 

@@ -7,6 +7,8 @@ import pytest
 
 from pulseguard.simulator.seqstore import SeqStore
 
+pytestmark = pytest.mark.rule("REQ-MEA-03")
+
 
 def test_a_new_store_starts_before_seq_1(tmp_path: Path) -> None:
     assert SeqStore(tmp_path / "s.json", "SN-PO-0001").last_seq() == 0

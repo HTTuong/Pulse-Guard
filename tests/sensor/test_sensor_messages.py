@@ -105,6 +105,7 @@ def test_pair_with_an_unknown_status_is_ignored_without_an_ack() -> None:
     assert sent.frames == [] and not client.paired
 
 
+@pytest.mark.rule("REQ-CON-01")
 def test_other_messages_change_nothing() -> None:
     client = sensor_with(2)
     for message in ({"type": "HEARTBEAT", "status": "OK"}, {"type": "WHATEVER"}, {}):

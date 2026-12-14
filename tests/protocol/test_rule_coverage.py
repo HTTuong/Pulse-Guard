@@ -17,21 +17,25 @@ MATRIX_DOC = ROOT / "docs" / "protocol-tests.md"
 MATRIX_START, MATRIX_END = "<!-- matrix:start -->", "<!-- matrix:end -->"
 
 
+@pytest.mark.meta
 def test_the_document_has_twenty_rules_numbered_without_gaps() -> None:
     assert list(rules_in_doc()) == [f"P-{n:02d}" for n in range(1, 21)]
 
 
+@pytest.mark.meta
 def test_every_rule_except_the_pending_ones_has_a_test() -> None:
     tests = marked_tests()
     missing = [rule for rule in rules_in_doc() if rule not in tests and rule not in PENDING]
     assert not missing, f"rules with no test: {missing}"
 
 
+@pytest.mark.meta
 def test_a_pending_rule_that_got_a_test_is_taken_off_the_list() -> None:
     tests = marked_tests()
     assert [rule for rule in sorted(PENDING) if rule in tests] == []
 
 
+@pytest.mark.meta
 def test_no_test_names_a_rule_the_document_does_not_have() -> None:
     unknown = sorted(set(marked_tests()) - set(rules_in_doc()))
     assert not unknown, f"tests mark rules that do not exist: {unknown}"
@@ -47,6 +51,7 @@ def _examples() -> dict[tuple[str, str | None], dict[str, object]]:
     return found
 
 
+@pytest.mark.meta
 def test_the_document_has_an_example_of_every_message_type() -> None:
     assert sorted(_examples()) == [
         ("ACK", "MEASUREMENT"),
@@ -96,6 +101,7 @@ def test_the_examples_the_monitor_sends_have_the_fields_the_monitor_really_sends
     assert (refused["code"], refused["seq"]) == ("OUT_OF_RANGE", 42)
 
 
+@pytest.mark.meta
 def test_the_table_in_the_protocol_test_document_is_the_one_the_marks_give() -> None:
     text = MATRIX_DOC.read_text(encoding="utf-8")
     shown = text.split(MATRIX_START)[1].split(MATRIX_END)[0].strip()

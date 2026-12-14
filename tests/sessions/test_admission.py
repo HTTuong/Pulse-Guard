@@ -9,7 +9,7 @@ from httpx import Response
 from pulseguard.access.actor import Actor
 from tests.ward import NURSE_W1, NURSE_W2, PHYSICIAN_W1, TECHNICIAN, W1, Ward, bed
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-SES-01", "REQ-SES-02")]
 
 
 def admit(ward: Ward, patient_id: str, bed_id: uuid.UUID, actor: Actor = NURSE_W1) -> Response:

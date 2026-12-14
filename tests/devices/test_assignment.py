@@ -11,7 +11,10 @@ from pulseguard.access.actor import Actor
 from pulseguard.devices.assignments import pairings_for_monitor, session_of_device_at
 from tests.ward import NURSE_W1, NURSE_W2, PHYSICIAN_W1, TECHNICIAN, Ward
 
-pytestmark = pytest.mark.db
+pytestmark = [
+    pytest.mark.db,
+    pytest.mark.rule("REQ-DEV-02", "REQ-DEV-03", "REQ-SES-03", "REQ-DEV-05"),
+]
 
 
 def assign(ward: Ward, session: str, device: str, actor: Actor = NURSE_W1) -> Response:

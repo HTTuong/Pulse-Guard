@@ -13,7 +13,7 @@ from tests.ingest.bed import equipped_bed, reading
 from tests.view.world import admit_w2, insert_alarm
 from tests.ward import ADMIN, NURSE_W1, NURSE_W2, PHYSICIAN_W1, TECHNICIAN, W1, W2, Ward
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-VIEW-01", "REQ-VIEW-02", "REQ-CON-05")]
 
 
 def overview(ward: Ward, actor: object = NURSE_W1, **params: object) -> dict[str, Any]:

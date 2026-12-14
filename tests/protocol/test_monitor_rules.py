@@ -260,7 +260,7 @@ BAD_TIMES: list[object] = [
 ]
 
 
-@pytest.mark.rule("P-05", "REQ-MEA-01", "R-TIME-01")
+@pytest.mark.rule("P-05", "REQ-MEA-01", "R-ORD-03")
 @pytest.mark.parametrize("bad", BAD_TIMES, ids=[repr(t) for t in BAD_TIMES])
 def test_a_time_that_is_not_utc_with_milliseconds_and_z_gets_bad_time(bad: object) -> None:
     hello_rig = Rig()

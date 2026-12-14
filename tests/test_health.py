@@ -7,6 +7,8 @@ from pulseguard.api.app import create_app
 from pulseguard.db import make_engine
 from tests.conftest import FakeClock
 
+pytestmark = pytest.mark.meta
+
 # Port 1 on localhost refuses connections at once, standing in for a database that is down.
 UNREACHABLE_URL = "postgresql+psycopg://nobody:nothing@127.0.0.1:1/none"
 

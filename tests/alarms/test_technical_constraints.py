@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 
 from tests.ward import Ward
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-ALM-05")]
 
 INSERT = text(
     "INSERT INTO alarm (session_id, kind, code, parameter, device_id, priority, started_at)"

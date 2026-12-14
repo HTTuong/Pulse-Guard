@@ -16,7 +16,7 @@ from tests.ingest.bed import Pulse, equipped_bed
 from tests.view.world import insert_alarm
 from tests.ward import NURSE_W1, NURSE_W2, PHYSICIAN_W1, TECHNICIAN, W1, W2, Ward, bed
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-SES-04")]
 
 # A nurse who works on both wards: a move between units needs both (docs/api.md, Move).
 NURSE_BOTH = Actor(NURSE_W1.user_id, Role.NURSE, frozenset({W1, W2}))

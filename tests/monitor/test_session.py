@@ -23,6 +23,10 @@ from tests.monitor.helpers import (
     run,
 )
 
+pytestmark = pytest.mark.rule(
+    "REQ-CON-01", "REQ-DEV-05", "REQ-MEA-01", "REQ-MEA-02", "REQ-MEA-03", "REQ-MEA-04", "REQ-MEA-05"
+)
+
 # The codes of protocol.md, plus BAD_FIELD added in d248 (docs/findings.md, F-04).
 PROTOCOL_CODES = {
     "BAD_LENGTH", "BAD_JSON", "BAD_TIME", "BAD_UNIT", "MISSING_FIELD", "UNKNOWN_TYPE",

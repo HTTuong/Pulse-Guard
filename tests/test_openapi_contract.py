@@ -13,6 +13,8 @@ import yaml
 from pulseguard.api.app import create_app
 from tests.conftest import ROOT
 
+pytestmark = pytest.mark.meta
+
 SPEC: dict[str, Any] = yaml.safe_load((ROOT / "docs" / "openapi.yaml").read_text(encoding="utf-8"))
 METHODS = {"get", "post", "put", "patch", "delete"}
 PREFIX = "/api/v1"

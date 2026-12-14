@@ -9,7 +9,7 @@ from sqlalchemy.engine import make_url
 
 from tests.conftest import ROOT, alembic_config
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.meta]
 
 EXPECTED_TABLES = {
     "unit", "bed", "app_user", "user_unit", "patient", "monitoring_session", "bed_stay",

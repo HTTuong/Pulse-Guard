@@ -370,6 +370,7 @@ def test_the_monitor_closing_the_connection_is_met_with_a_reconnect() -> None:
     go(test)
 
 
+@pytest.mark.rule("REQ-CON-02")
 def test_pinned_readings_acknowledged_before_a_monitor_restart_are_gone_from_the_new_monitor() -> (
     None
 ):
@@ -505,6 +506,7 @@ def test_a_probe_that_is_off_sends_heartbeats_with_no_signal_and_no_readings() -
 
 
 @pytest.mark.parametrize("ticks", [0, 1])
+@pytest.mark.rule("REQ-CON-02")
 def test_a_sensor_with_almost_nothing_to_send_still_connects_and_finishes(ticks: int) -> None:
     async def test() -> None:
         server, port = await serve()

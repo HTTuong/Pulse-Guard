@@ -9,6 +9,8 @@ import pytest
 
 from pulseguard.monitor.buffer import Entry, ReadingBuffer, StoreResult
 
+pytestmark = pytest.mark.rule("REQ-CON-03")
+
 T0 = datetime(2026, 11, 12, 18, 52, 0, tzinfo=UTC)
 
 

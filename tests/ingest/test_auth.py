@@ -5,7 +5,7 @@ import pytest
 from tests.ingest.bed import equipped_bed
 from tests.ward import TECHNICIAN, Ward
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-ACC-03")]
 
 
 def post(ward: Ward, headers: dict[str, str], monitor: str = "SN-PM-0001") -> int:

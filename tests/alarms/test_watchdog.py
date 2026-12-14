@@ -10,7 +10,7 @@ from pulseguard.clock import to_wire
 from tests.ingest.bed import Bed, equipped_bed, reading
 from tests.ward import NURSE_W1, Ward
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-ALM-05")]
 
 
 class Stay:

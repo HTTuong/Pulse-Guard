@@ -10,6 +10,8 @@ import pytest
 
 from pulseguard.alarms.technical import BACK_FOR, SILENCE, Change, Open, Watch, decide
 
+pytestmark = pytest.mark.rule("REQ-ALM-05", "REQ-ALM-04")
+
 T0 = datetime(2026, 12, 3, 9, 0, tzinfo=UTC)
 
 

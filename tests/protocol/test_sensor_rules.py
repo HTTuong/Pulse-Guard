@@ -229,7 +229,7 @@ def test_after_reconnecting_hello_then_pair_then_the_held_readings_oldest_first(
 # ---- P-18: the wall clock does not move the timers -------------------------------------------
 
 
-@pytest.mark.rule("P-18", "P-16", "R-TIME-01")
+@pytest.mark.rule("P-18", "P-16", "R-ORD-03")
 def test_a_jump_of_the_wall_clock_neither_fires_nor_stops_the_answer_timer() -> None:
     async def test() -> None:
         clock = FakeClock(NOW)
@@ -410,7 +410,7 @@ def test_answers_that_arrive_in_the_same_read_before_a_bad_length_still_count() 
     go(test)
 
 
-@pytest.mark.rule("P-18", "P-19", "R-TIME-01")
+@pytest.mark.rule("P-18", "P-19", "R-ORD-03")
 def test_a_monitor_that_accepts_and_says_nothing_is_left_after_the_silent_time_by_the_timer() -> (
     None
 ):

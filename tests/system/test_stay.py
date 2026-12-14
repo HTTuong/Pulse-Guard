@@ -8,6 +8,8 @@ docs/system-test/d251-manual-session.md.
 import time
 from datetime import UTC, datetime
 
+import pytest
+
 from tests.system.harness import Bed, System, eventually, parse
 
 OXIMETER = {"SN-PO-0001": "PULSE_OXIMETER"}
@@ -38,6 +40,7 @@ def started(system: System, bed: Bed) -> System:
 # ---- steps 5 to 8, 12: the plain stay ------------------------------------------------------
 
 
+@pytest.mark.rule("REQ-ALM-01", "REQ-ALM-03", "REQ-SES-03", "REQ-DEV-03")
 def test_tachycardia_raises_a_pr_alarm_a_nurse_acknowledges_and_discharge_frees_the_devices(
     system: System,
 ) -> None:
@@ -79,6 +82,7 @@ def test_tachycardia_raises_a_pr_alarm_a_nurse_acknowledges_and_discharge_frees_
 # ---- step 10: the backend goes away and comes back -----------------------------------------
 
 
+@pytest.mark.rule("REQ-CON-03")
 def test_a_backend_outage_loses_no_reading_and_the_backlog_arrives_in_order(
     system: System,
 ) -> None:
@@ -103,6 +107,7 @@ def test_a_backend_outage_loses_no_reading_and_the_backlog_arrives_in_order(
 # ---- step 11: the monitor dies -------------------------------------------------------------
 
 
+@pytest.mark.rule("REQ-CON-05", "REQ-ALM-05", "REQ-CON-03")
 def test_a_killed_monitor_is_shown_lost_and_after_its_restart_nothing_is_missing(
     system: System,
 ) -> None:
@@ -142,6 +147,7 @@ def test_a_killed_monitor_is_shown_lost_and_after_its_restart_nothing_is_missing
 # ---- step 9: the sensor restarts (F-10) ----------------------------------------------------
 
 
+@pytest.mark.rule("REQ-MEA-03")
 def test_a_restarted_sensor_goes_on_from_its_stored_seq_and_every_reading_is_kept(
     system: System,
 ) -> None:
@@ -160,6 +166,7 @@ def test_a_restarted_sensor_goes_on_from_its_stored_seq_and_every_reading_is_kep
 # ---- step 9 as it happened in d251: frames arrive, nothing is stored (F-10, d254) -----------
 
 
+@pytest.mark.rule("REQ-ALM-05")
 def test_a_sensor_whose_every_reading_is_refused_raises_sensor_lost_though_connected(
     system: System,
 ) -> None:
@@ -184,6 +191,7 @@ def test_a_sensor_whose_every_reading_is_refused_raises_sensor_lost_though_conne
 # ---- step 13: discharge while a sensor is away (F-11) ---------------------------------------
 
 
+@pytest.mark.rule("REQ-MEA-06", "REQ-SES-03")
 def test_a_sensor_away_at_discharge_still_delivers_what_it_measured_before_it(
     system: System,
 ) -> None:

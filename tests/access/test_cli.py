@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from pulseguard.access import cli
 from pulseguard.api.app import create_app
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-ACC-01")]
 
 
 def test_create_unit_and_user_then_log_in(

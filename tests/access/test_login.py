@@ -12,7 +12,7 @@ from pulseguard.config import Settings
 from tests.ingest.bed import equipped_bed
 from tests.ward import ADMIN, NURSE_W1, W1, W2, Ward
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-ACC-01", "REQ-ACC-02")]
 PASSWORD = "a long enough fake password"
 
 

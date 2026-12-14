@@ -15,7 +15,7 @@ from sqlalchemy import text
 from tests.ingest.bed import equipped_bed
 from tests.ward import ADMIN, NURSE_W1, NURSE_W2, PHYSICIAN_W1, TECHNICIAN, W2, Ward, bed
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-ACC-02")]
 
 IDENTITIES = ["NURSE_W1", "NURSE_W2", "PHYSICIAN_W1", "TECHNICIAN", "ADMIN", "NONE", "DEVICE"]
 ACTORS = {

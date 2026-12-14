@@ -25,7 +25,7 @@ from pulseguard.simulator.sensor import SensorClient, SensorConfig
 from tests.ingest.bed import Bed, assign, equipped_bed
 from tests.ward import NURSE_W1, TECHNICIAN, Ward
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-CON-03", "REQ-CON-05")]
 
 MONITOR_TIMERS = dict(hello_s=0.4, frame_s=0.4, heartbeat_s=0.1, silent_s=0.6, pair_check_s=0.1)
 SENSOR = SensorConfig(

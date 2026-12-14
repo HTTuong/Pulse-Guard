@@ -4,7 +4,7 @@ import pytest
 
 from tests.ward import NURSE_W1, PHYSICIAN_W1, Ward
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-SES-01")]
 
 VALID = {"mrn": "TEST-0001", "given_name": "Aino", "family_name": "Example", "birth_year": 1950}
 
@@ -17,10 +17,20 @@ def test_nurse_registers_a_patient(ward: Ward) -> None:
     assert ward.scalar("SELECT count(*) FROM patient") == 1
 
 
+@pytest.mark.rule("REQ-NFR-04")
+def test_a_real_looking_record_number_is_refused_so_no_real_person_can_be_entered(
+    ward: Ward,
+) -> None:
+    """Record numbers are TEST- followed by digits; a plain number like a real one is refused."""
+    response = ward.client(NURSE_W1).post("/api/v1/patients", json=VALID | {"mrn": "1234567"})
+    assert response.status_code == 400
+    assert [e["field"] for e in response.json()["errors"]] == ["mrn"]
+    assert ward.scalar("SELECT count(*) FROM patient") == 0
+
+
 @pytest.mark.parametrize(
     ("change", "field"),
     [
-        ({"mrn": "1234567"}, "mrn"),  # a real looking record number is refused (REQ-NFR-04)
         ({"mrn": "TEST-123"}, "mrn"),  # 3 digits, one short of the minimum
         ({"given_name": ""}, "given_name"),
         ({"family_name": "x" * 101}, "family_name"),

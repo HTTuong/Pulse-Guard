@@ -8,7 +8,7 @@ import pytest
 
 from tests.ward import TECHNICIAN, Ward
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-DEV-02", "REQ-DEV-03", "REQ-DEV-04")]
 
 # (state, action) -> (HTTP status, code or None, state afterwards)
 EXPECTED = {

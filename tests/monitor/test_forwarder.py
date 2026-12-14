@@ -15,6 +15,8 @@ from pulseguard.monitor.buffer import Entry, ReadingBuffer
 from pulseguard.monitor.pairing import Pairing
 from tests.conftest import FakeClock
 
+pytestmark = pytest.mark.rule("REQ-CON-03", "REQ-DEV-05")
+
 T0 = datetime(2026, 11, 12, 18, 52, 0, tzinfo=UTC)
 MONITOR = "SN-PM-0001"
 

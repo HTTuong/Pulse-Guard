@@ -5,7 +5,11 @@ import time
 from datetime import datetime
 from typing import Any
 
+import pytest
+
 from tests.system.harness import Bed, System, eventually, parse
+
+pytestmark = pytest.mark.rule("REQ-VIEW-01", "REQ-VIEW-02", "REQ-ALM-05")
 
 
 def overview(system: System, bed: Bed) -> tuple[datetime, dict[str, Any]]:

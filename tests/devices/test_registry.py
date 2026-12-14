@@ -8,7 +8,7 @@ from httpx import Response
 from pulseguard.access.actor import Actor
 from tests.ward import NURSE_W1, PHYSICIAN_W1, TECHNICIAN, Ward
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-DEV-01", "REQ-DEV-04", "REQ-ACC-03")]
 
 
 def register(ward: Ward, serial: str, kind: str = "PULSE_OXIMETER") -> Response:

@@ -11,6 +11,8 @@ import pytest
 
 from labs.asyncio_echo.echo import EchoServer, send
 
+pytestmark = pytest.mark.meta
+
 
 async def raw_client(port: int) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
     return await asyncio.open_connection("127.0.0.1", port)
