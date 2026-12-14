@@ -1,0 +1,130 @@
+"""The CI workflow against the project it runs (d260).
+
+A workflow cannot be run here, and the first run on GitHub is a slow way to learn that a command
+has a typo or that the database is not the one the project is built for. These tests read the
+file and check what it must agree on with the rest of the repository.
+"""
+
+import re
+import tomllib
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
+
+
+def workflow() -> dict[Any, Any]:
+    loaded = yaml.safe_load(WORKFLOW.read_text())
+    assert isinstance(loaded, dict)
+    return loaded
+
+
+def triggers() -> dict[str, Any]:
+    # YAML 1.1 reads the key `on` as the boolean True.
+    loaded = workflow()
+    found = loaded.get("on", loaded.get(True))
+    assert isinstance(found, dict)
+    return found
+
+
+def jobs() -> dict[str, dict[str, Any]]:
+    found: dict[str, dict[str, Any]] = workflow()["jobs"]
+    return found
+
+
+def commands(job: str) -> list[str]:
+    return [step["run"] for step in jobs()[job]["steps"] if "run" in step]
+
+
+def python_versions(job: str) -> list[str]:
+    matrix = jobs()[job].get("strategy", {}).get("matrix", {}).get("python")
+    if matrix is not None:
+        return [str(v) for v in matrix]
+    setups = [
+        s for s in jobs()[job]["steps"] if s.get("uses", "").startswith("actions/setup-python")
+    ]
+    return [str(setups[0]["with"]["python-version"])]
+
+
+def project_floor() -> str:
+    needs = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["requires-python"]
+    match = re.fullmatch(r">=\s*(3\.\d+)", needs)
+    assert match, needs
+    return match.group(1)
+
+
+def test_the_workflow_has_the_three_jobs_and_runs_on_push_pull_request_night_and_request() -> None:
+    assert set(jobs()) == {"lint", "test", "system"}
+    found = triggers()
+    assert found["push"]["branches"] == ["main"]
+    assert {"pull_request", "schedule", "workflow_dispatch"} <= set(found)
+    assert re.fullmatch(r"\d+ \d+ \* \* \*", found["schedule"][0]["cron"])  # once a day
+
+
+def test_the_lint_job_runs_the_checks_the_readme_tells_a_developer_to_run() -> None:
+    readme = (ROOT / "README.md").read_text()
+    for command in ("ruff check .", "ruff format --check .", "mypy"):
+        assert command in commands("lint")
+        assert command in readme
+
+
+def test_every_job_installs_the_project_with_its_dev_extras() -> None:
+    for name in jobs():
+        assert 'pip install -e ".[dev]"' in commands(name), name
+
+
+def test_the_python_versions_start_at_the_one_the_project_needs_and_the_checks_use_it() -> None:
+    floor = project_floor()
+    assert python_versions("test")[0] == floor
+    assert python_versions("lint") == [floor] and python_versions("system") == [floor]
+    assert floor in (ROOT / "pyproject.toml").read_text()  # target-version and mypy agree below
+    assert f"py{floor.replace('.', '')}" in (ROOT / "pyproject.toml").read_text()
+
+
+@pytest.mark.parametrize("job", ["test", "system"])
+def test_the_database_is_the_one_of_docker_compose_and_the_url_points_at_it(job: str) -> None:
+    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
+    service = jobs()[job]["services"]["postgres"]
+    assert service["image"] == compose["services"]["db"]["image"]
+    assert service["ports"] == ["5432:5432"]
+    url = jobs()[job]["env"]["PULSEGUARD_TEST_ADMIN_URL"]
+    password = service["env"]["POSTGRES_PASSWORD"]
+    # A user that may create databases: the tests make and drop one each.
+    assert url == f"postgresql+psycopg://postgres:{password}@127.0.0.1:5432/postgres"
+    assert "pg_isready" in service["options"]  # the tests do not start before the server is up
+
+
+def test_the_system_tests_run_only_at_night_or_when_asked_and_no_other_job_starts_them() -> None:
+    condition = jobs()["system"]["if"]
+    assert "schedule" in condition and "workflow_dispatch" in condition
+    assert "push" not in condition and "pull_request" not in condition
+    assert jobs()["system"]["env"]["PULSEGUARD_SYSTEM_TESTS"] == "1"
+    assert commands("system")[-1] == "pytest tests/system -q"
+    assert "PULSEGUARD_SYSTEM_TESTS" not in jobs()["test"]["env"]
+    assert commands("test")[-1] == "pytest -q"  # everything, not a chosen part of it
+
+
+def test_every_action_is_pinned_to_a_version() -> None:
+    used = [step["uses"] for job in jobs().values() for step in job["steps"] if "uses" in step]
+    assert used
+    for action in used:
+        assert re.fullmatch(r"[\w.-]+/[\w.-]+@(v\d+(\.\d+){0,2}|[0-9a-f]{40})", action), action
+
+
+def test_the_workflow_can_only_read_the_repository_and_no_job_asks_for_more() -> None:
+    assert workflow()["permissions"] == {"contents": "read"}
+    assert all("permissions" not in job for job in jobs().values())
+
+
+def test_every_job_has_a_time_limit_so_a_hung_test_cannot_run_for_six_hours() -> None:
+    for name, job in jobs().items():
+        assert 1 <= job["timeout-minutes"] <= 30, name
+
+
+def test_a_new_push_to_the_same_branch_cancels_the_run_before_it() -> None:
+    assert workflow()["concurrency"]["cancel-in-progress"] is True
+    assert "github.ref" in workflow()["concurrency"]["group"]
