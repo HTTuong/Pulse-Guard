@@ -56,6 +56,8 @@ The same checks run on GitHub for every push and pull request, and the system te
 
 Tests marked `db` create and drop their own databases through `PULSEGUARD_TEST_ADMIN_URL` and are skipped when it is not set.
 
+Every test says what it checks with `@pytest.mark.rule("REQ-...")`, or `@pytest.mark.meta` when it is about no requirement; a test without either fails. Each run writes `reports/junit.xml` with the ids on every case. Which requirement has which tests: [`docs/traceability.md`](docs/traceability.md).
+
 Every API answer in the tests is also checked against `docs/openapi.yaml` (`tests/contract.py`); a mismatch fails the test. To list every mismatch in one run instead of stopping at the first: `PULSEGUARD_CONTRACT_LOG=contract.log pytest`.
 
 System tests start the backend, patient monitors and simulated sensors as real processes and take about 5 minutes: `PULSEGUARD_SYSTEM_TESTS=1 pytest tests/system`. Without the flag they are skipped. See [`docs/system-test/`](docs/system-test/).

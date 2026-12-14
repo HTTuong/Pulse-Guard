@@ -5,8 +5,8 @@
 | Job | Runs | What | About |
 |---|---|---|---|
 | `lint` | push, pull request, night, on request | `ruff check .`, `ruff format --check .`, `mypy` on Python 3.12 | 1 min |
-| `test` | push, pull request, night, on request | `pytest -q` on Python 3.12 and 3.13, with PostgreSQL 17 as a service | 4 min |
-| `system` | **night (03:41 UTC) and on request only** | `PULSEGUARD_SYSTEM_TESTS=1 pytest tests/system -q`: the real backend, monitors and sensors as processes | 6 min |
+| `test` | push, pull request, night, on request | `pytest -q` on Python 3.12 and 3.13, with PostgreSQL 17 as a service; keeps `reports/junit.xml` | 4 min |
+| `system` | **night (03:41 UTC) and on request only** | `PULSEGUARD_SYSTEM_TESTS=1 pytest tests/system -q`: the real backend, monitors and sensors as processes; keeps `reports/junit.xml` | 6 min |
 
 On request: Actions tab, CI, Run workflow.
 
@@ -17,7 +17,8 @@ On request: Actions tab, CI, Run workflow.
 - **The system tests do not run on every push.** They take 6 minutes and start processes on real ports, which makes them the likeliest to be slow or flaky. A night run finds a problem within a day, and a push is not held up by it.
 - **Read-only token, a time limit on every job, a new push cancels the run before it.** No secrets are used or needed: all data is synthetic and the database password is that of a throw-away container.
 - **Actions are pinned to a major version** (`@v4`, `@v5`), not to a commit. That is a choice for a practice project; for a real one the commit hash is the safe pin.
-- **A test reads the workflow** (`tests/test_ci_config.py`, 11 tests): the three jobs and their triggers, the commands against the README, the Python floor against `pyproject.toml`, the database against `docker-compose.yml`, the system tests only at night, pinned actions, read-only permissions, time limits. 15 changes to the file were tried one at a time, and each fails a test.
+- **The JUnit report is kept** (d261). pytest writes `reports/junit.xml` on every run; the two test jobs upload it as an artifact (`junit-python-3.12`, `junit-python-3.13`, `junit-system`, 14 days) after the tests, also when one fails, and fail if the file is missing. Each case has the property `rules` with its requirement ids ([`traceability.md`](traceability.md)).
+- **A test reads the workflow** (`tests/test_ci_config.py`, 13 tests): the three jobs and their triggers, the commands against the README, the Python floor against `pyproject.toml`, the database against `docker-compose.yml`, the system tests only at night, pinned actions, read-only permissions, time limits. 15 changes to the file were tried one at a time, and each fails a test.
 
 ## Run it the way CI does
 
@@ -34,5 +35,5 @@ On 2026-12-12 this gave: ruff and mypy clean, 1713 passed, 8 skipped (the system
 ## Not in CI yet
 
 - **A new version of a dependency.** Only the direct dependencies are pinned in `pyproject.toml`, so a clean install takes the newest `starlette`, `anyio` and the others. The runs of a day can differ from the runs of the day before. Starlette already warns that its `TestClient` will want `httpx2`. A lock file would make a run repeatable; it is not done.
-- **Logs of a failed system test** are in the job log (the report ends with the last lines of each process) and are not kept as a file.
+- **Logs of a failed system test** are in the job log (the report ends with the last lines of each process) and are not kept as a file; only the JUnit report is.
 - **A required check on `main`**, so that a failing run blocks a merge, is a setting on GitHub, not a file in the repository.
