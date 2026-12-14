@@ -13,12 +13,20 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
+from hypothesis import settings
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
 from tests.ordering import reorder
 
 ROOT = Path(__file__).resolve().parent.parent
+
+# Property tests (tests/properties): 100 examples a test; PULSEGUARD_HYPOTHESIS=thorough draws 2000.
+# No deadline per example: a slow machine must not fail a test (R-TEST-01). A failure prints the
+# blob that runs it again, and Hypothesis keeps it in .hypothesis/ to try first next time.
+settings.register_profile("default", max_examples=100, deadline=None, print_blob=True)
+settings.register_profile("thorough", settings.get_profile("default"), max_examples=2000)
+settings.load_profile(os.environ.get("PULSEGUARD_HYPOTHESIS", "default"))
 
 # Every app built in the tests signs tokens with this fixed, fake secret.
 TEST_JWT_SECRET = "test-only-secret-not-for-production-0123456789"

@@ -30,6 +30,7 @@ dev = [
   "openapi-schema-validator==0.9.0",  # every API answer in the tests against the spec (d255)
   "openapi-spec-validator==0.9.0",
   "types-jsonschema==4.25.1.20250822",
+  "hypothesis==6.173.3",  # property tests (d264)
 ]
 
 [tool.hatch.build.targets.wheel]
