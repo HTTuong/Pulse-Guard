@@ -54,7 +54,7 @@ files = ["src", "tests", "migrations", "labs"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers --junitxml=reports/junit.xml"
-junit_family = "xunit2"
+junit_family = "xunit1"
 junit_suite_name = "pulseguard"
 markers = [
   "db: needs a PostgreSQL server, given by PULSEGUARD_TEST_ADMIN_URL",

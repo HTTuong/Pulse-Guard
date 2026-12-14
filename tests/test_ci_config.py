@@ -140,6 +140,8 @@ def test_a_job_that_runs_tests_keeps_the_junit_report_even_when_a_test_fails(job
         "pytest"
     ]["ini_options"]
     assert "--junitxml=reports/junit.xml" in options["addopts"]
+    # xunit2 drops the properties (and warns on every test); xunit1 keeps them
+    assert options["junit_family"] == "xunit1"
     uploads = [s for s in jobs()[job]["steps"] if s.get("uses", "").startswith("actions/upload-")]
     assert len(uploads) == 1
     upload = uploads[0]
