@@ -34,6 +34,7 @@ python -m tests.protocol.rulemap         # prints the table below
 | `tests/protocol/test_monitor_rules.py` (d258) | P-01 to P-14 as the monitor keeps them | Bytes and timers over real TCP on localhost with short timers; what a message may contain with a `Session`, which takes the bytes of one frame and has no I/O, so hundreds of variants run in a second |
 | `tests/protocol/test_framing_and_codec.py` (d247) | P-01 to P-05, the decoder alone | Plain function calls |
 | `tests/protocol/test_sensor_rules.py` (d259) | P-15 to P-17, P-19, P-20, the sensor's side of P-02, P-04 and P-18 | A sensor against `ScriptedMonitor` (`tests/protocol/fakemonitor.py`), a monitor that pairs, sends heartbeats and answers only what the test says. It can stay alive and silent at once, which the proxy cannot. Time is read on the monitor's side with the event loop's monotonic clock |
+| `tests/protocol/test_wire_conditions.py` (d267) | P-01, P-03, P-15, P-16 and P-14 end to end | A real sensor and a real monitor, with the fault proxy cutting every frame into pieces of 1, 2, 5 or 17 bytes in either direction, holding the sensor's frames for a burst, and delaying the answers below and above the ACK wait; nothing scripts the messages |
 | `tests/sensor/` (d249 to d251, marked in d259) | The outbox and the backoff as functions; the sensor against the real monitor, with the fault proxy (`tests/sensor/faultproxy.py`: cut the connection, hold one direction, drop the answers) | Marks added in d259; no test changed |
 | `tests/monitor/`, `tests/simulator/` (d247 to d250) | Behaviour of the monitor and of the simulator | Marked where a rule is the point (P-13, P-18); the rest is not marked |
 
@@ -79,9 +80,9 @@ Counts are the number of marked tests per file; a parametrized test counts once.
 <!-- matrix:start -->
 | Rule | What it says | Tests (count per file) |
 |---|---|---|
-| P-01 | Every message is one frame: a 4 byte unsigned big-endian length N, followed by exactly N bytes of UTF-8 JSON | `protocol/test_monitor_rules.py` (2), `protocol/test_rule_coverage.py` (2) |
+| P-01 | Every message is one frame: a 4 byte unsigned big-endian length N, followed by exactly N bytes of UTF-8 JSON | `protocol/test_monitor_rules.py` (2), `protocol/test_rule_coverage.py` (2), `protocol/test_wire_conditions.py` (1) |
 | P-02 | N must be from 1 to 4096 | `protocol/test_monitor_rules.py` (4), `protocol/test_sensor_rules.py` (2) |
-| P-03 | A receiver must handle a frame split over several reads and several frames in one read | `protocol/test_monitor_rules.py` (3) |
+| P-03 | A receiver must handle a frame split over several reads and several frames in one read | `protocol/test_monitor_rules.py` (3), `protocol/test_wire_conditions.py` (2) |
 | P-04 | The JSON must be a single object | `protocol/test_monitor_rules.py` (3), `protocol/test_rule_coverage.py` (1), `protocol/test_sensor_rules.py` (1) |
 | P-05 | Times are ISO 8601 in UTC with milliseconds and a `Z`, for example `2026-11-12T18:52:03.000Z` | `protocol/test_monitor_rules.py` (3), `protocol/test_sensor_rules.py` (1) |
 | P-06 | A missing required field gets ERROR `MISSING_FIELD` with the field's name; a field that is present but has a value ... | `protocol/test_monitor_rules.py` (11), `protocol/test_sensor_rules.py` (1) |
@@ -92,9 +93,9 @@ Counts are the number of marked tests per file; a parametrized test counts once.
 | P-11 | The monitor checks the plausible range (REQ-MEA-02: RR 0 to 120, SPO2 0 to 100, PR 0 to 300) and the time window ... | `protocol/test_monitor_rules.py` (5) |
 | P-12 | The monitor sends ACK for a MEASUREMENT only after the reading is in its disk buffer, so an acknowledged reading ... | `protocol/test_monitor_rules.py` (3), `protocol/test_rule_coverage.py` (1) |
 | P-13 | Each side sends HEARTBEAT every 5 s, whether or not other frames are sent | `monitor/test_server.py` (1), `protocol/test_monitor_rules.py` (2), `protocol/test_sensor_rules.py` (1), `sensor/test_sensor_network.py` (1) |
-| P-14 | `seq` starts at 1 for a new device and goes up by 1 for each MEASUREMENT, across all parameters of the device | `protocol/test_monitor_rules.py` (8), `sensor/test_outbox_backoff.py` (2), `sensor/test_sensor_network.py` (5) |
-| P-15 | A sensor keeps every MEASUREMENT until it gets ACK or ERROR for that `seq` | `protocol/test_sensor_rules.py` (4), `sensor/test_outbox_backoff.py` (2), `sensor/test_sensor_messages.py` (5), `sensor/test_sensor_network.py` (3) |
-| P-16 | A reading with no answer within 3 s is sent again with the same `seq` and content | `protocol/test_sensor_rules.py` (5), `sensor/test_outbox_backoff.py` (8), `sensor/test_sensor_network.py` (2) |
+| P-14 | `seq` starts at 1 for a new device and goes up by 1 for each MEASUREMENT, across all parameters of the device | `protocol/test_monitor_rules.py` (8), `protocol/test_wire_conditions.py` (1), `sensor/test_outbox_backoff.py` (2), `sensor/test_sensor_network.py` (5) |
+| P-15 | A sensor keeps every MEASUREMENT until it gets ACK or ERROR for that `seq` | `protocol/test_sensor_rules.py` (4), `protocol/test_wire_conditions.py` (3), `sensor/test_outbox_backoff.py` (2), `sensor/test_sensor_messages.py` (5), `sensor/test_sensor_network.py` (3) |
+| P-16 | A reading with no answer within 3 s is sent again with the same `seq` and content | `protocol/test_sensor_rules.py` (5), `protocol/test_wire_conditions.py` (3), `sensor/test_outbox_backoff.py` (8), `sensor/test_sensor_network.py` (2) |
 | P-17 | While not connected, the sensor keeps up to 1200 readings, 10 minutes of a pulse oximeter | `protocol/test_sensor_rules.py` (2), `sensor/test_outbox_backoff.py` (3), `sensor/test_sensor_network.py` (2) |
 | P-18 | All timers use a monotonic clock, so a change of the wall clock does not fire or stop them | `monitor/test_server.py` (1), `protocol/test_sensor_rules.py` (2) |
 | P-19 | After a closed or failed connection the sensor waits and tries again: 1 s, 2 s, 4 s, 8 s, 16 s, then 30 s for every ... | `protocol/test_sensor_rules.py` (3), `sensor/test_outbox_backoff.py` (8), `sensor/test_sensor_network.py` (5) |
