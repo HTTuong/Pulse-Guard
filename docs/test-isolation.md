@@ -52,3 +52,10 @@ PULSEGUARD_TEST_ORDER=random:11 pytest        # any whole number is a seed; same
 What this does not cover: tests run one after the other in one process. Running them in parallel
 (`pytest-xdist`) would need each worker to get its own database names, which they already do (the
 name has a random part), but it has not been tried.
+
+## Property tests
+
+`tests/properties/` uses Hypothesis. `PULSEGUARD_HYPOTHESIS=thorough pytest tests/properties` runs
+2000 cases per test instead of 100. A failing case is printed as a `@reproduce_failure` line;
+put it on the test to run the same case again. The `.hypothesis/` folder (its example database)
+is not committed.

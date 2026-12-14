@@ -266,3 +266,24 @@ No numbered finding: the tests were written first and failed for the right reaso
 - **38 mutants, 38 caught** (outbox, backoff, sensor). In the first run 34 of 35 were caught. The survivor changed the first value of the silent timer to the wall clock; every older test had frames flowing, and the first frame resets that value, so it never mattered. A test with a monitor that accepts and says nothing killed it.
 - Full suite: 1713 passed and 8 skipped; with `PULSEGUARD_SYSTEM_TESTS=1` the 8 system tests passed too.
 
+## F-16: a 405 answer had no `Allow` header
+
+- Found: 2026-12-14, d265, by the first run of the API tests over a real socket (`tests/api/test_wire.py`): `DELETE /overview` gave 405 as a problem, but with no `Allow` header. RFC 9110 requires `Allow` on every 405.
+- Cause: the handler for framework errors (`errors.py`) built a new answer from the status and the text and dropped the headers the framework had chosen, `Allow` among them.
+- Effect: small. A client could not learn from the answer which methods a path has. No data was touched.
+- Status: fixed in d265. The handler passes the headers of the framework's error on. A mutant that drops them again fails the test.
+
+## F-17: `/sessions/` (with a slash) answered 307, not 404 as a problem
+
+- Found: 2026-12-14, d265, in the same run. The contract hook failed on "path not in the spec": the answer was a 307 redirect to `/sessions`, and `docs/api.md` says every error is a problem document.
+- Cause: the framework redirects a path with a trailing slash to the one without it unless told not to. It did so before authentication, for anybody.
+- Effect: small. A client got a redirect for a path the spec does not have, with a `Location` built from the request's host. Nothing was stored or shown.
+- Status: fixed in d265 with `redirect_slashes=False`. `/sessions/` is now 404 `NOT_FOUND`. A mutant that turns the redirect back on fails the test.
+- Lesson for both: tests through a real connection and a contract hook on every answer see what a framework does on its own, which tests that call the app in the same process through `TestClient` and look only at the answers they ask for do not.
+
+## Note: property tests and API tests, d264 and d265
+
+- **Property tests (lesson 11/01, `tests/properties/`, 34 tests).** Hypothesis 6.173.3 with two profiles (`PULSEGUARD_HYPOTHESIS=thorough` runs 2000 cases, the default 100). They hold laws, not examples: a value is stored with one decimal and the stored value is within 0.05 of the sent one; times round-trip; a frame cut in any way gives the same frames; a bad length keeps the frames before it; an arbitrary text as a cursor gives only 400 `INVALID_CURSOR`; and the alarm engine, checked against a model written in the test from the numbers in `api.md` (5 s, 10 s, 10 s, 15 s, written as literals, not imported). Strategies are biased toward the edges, and a test per kind of change uses `find` to prove the generator reaches RAISE, ESCALATE, CLEARED, RECURRED and RESOLVE.
+- **44 mutants of the property tests: 1 to 2 survive on a run, by chance.** The `SPO2` upper edge of 101 (the unit tests of d262 catch it) and `at <= last_at` versus `<` (an example test in `tests/alarms/test_engine.py` catches it). The first run left 22 alive; the cause was that the model imported the engine's own constants and that the generators drew independent readings, so a stretch above a limit long enough to matter was rare. Both were fixed in the tests.
+- **API tests (lesson 12/01, `tests/api/`).** A real uvicorn server on a socket and `httpx.Client`. Every operation of `docs/openapi.yaml` is asked without a token, with garbage, with a wrong header form, with the wrong kind of credential (device credential on a staff path and the other way round), and with 10 kinds of bad body: never a 5xx, never a stack trace or SQL in the answer, always a problem document. Also on the wire: unknown path and wrong method, 60 requests on one connection, a batch over 1 MB (413 before the body is read), a 100 KB header, and a token from before a `token_version` bump.
+- **9 mutants of the API behaviour: 7 caught, 1 equivalent** (no token read as an empty token, same 401), **1 was a gap** (the `token_version` check had no test over the wire; the test was added and kills it).
