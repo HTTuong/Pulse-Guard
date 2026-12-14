@@ -1,5 +1,6 @@
 """Errors as Problem Details (RFC 9457) with a stable `code` (docs/api.md, Errors)."""
 
+from collections.abc import Mapping
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -51,7 +52,7 @@ def forbidden(detail: str) -> ApiError:
     return ApiError(403, "FORBIDDEN", "Forbidden", detail)
 
 
-def problem(error: ApiError) -> JSONResponse:
+def problem(error: ApiError, headers: Mapping[str, str] | None = None) -> JSONResponse:
     body: dict[str, Any] = {
         "type": f"/problems/{error.code.lower().replace('_', '-')}",
         "title": error.title,
@@ -62,7 +63,9 @@ def problem(error: ApiError) -> JSONResponse:
         body["detail"] = error.detail
     if error.errors:
         body["errors"] = error.errors
-    return JSONResponse(body, status_code=error.status, media_type=PROBLEM_JSON)
+    return JSONResponse(
+        body, status_code=error.status, media_type=PROBLEM_JSON, headers=dict(headers or {})
+    )
 
 
 def field_name(location: tuple[Any, ...]) -> str:
@@ -86,7 +89,8 @@ def install(app: FastAPI) -> None:
     def handle_http(_: Request, error: StarletteHTTPException) -> JSONResponse:
         codes = {401: "UNAUTHENTICATED", 404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED"}
         code = codes.get(error.status_code, f"HTTP_{error.status_code}")
-        return problem(ApiError(error.status_code, code, str(error.detail)))
+        # Keep the headers the framework chose: `Allow` on 405 is required by RFC 9110.
+        return problem(ApiError(error.status_code, code, str(error.detail)), error.headers)
 
     @app.exception_handler(Exception)
     def handle_unexpected(_: Request, __: Exception) -> JSONResponse:

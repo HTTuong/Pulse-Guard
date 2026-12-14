@@ -75,6 +75,7 @@ def create_app(
         version="0.1.0",
         summary="Simulated ward monitoring system for practising testing. Not a medical device.",
         lifespan=lifespan,
+        redirect_slashes=False,  # `/x/` is not in the spec: 404 as a problem, not a 307
     )
     app.state.settings = settings
     app.state.engine = engine or make_engine(settings.database_url, settings.db_check_timeout)
