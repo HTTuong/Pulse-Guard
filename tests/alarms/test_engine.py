@@ -10,11 +10,21 @@ from decimal import Decimal
 
 import pytest
 
-from pulseguard.alarms.engine import OpenAlarm, Outcome, Side, SideState, band, step, watched_sides
+from pulseguard.alarms.engine import (
+    Limits,
+    OpenAlarm,
+    Outcome,
+    Side,
+    SideState,
+    band,
+    step,
+    watched_sides,
+)
 from pulseguard.alarms.limits import DEFAULT_LIMITS
 
 pytestmark = pytest.mark.rule("REQ-ALM-01", "REQ-ALM-02", "REQ-ALM-04")
 
+D = Decimal
 T0 = datetime(2026, 11, 19, 8, 0, tzinfo=UTC)
 
 
@@ -64,6 +74,21 @@ def test_sides_watched_by_default() -> None:
     assert {p: watched_sides(limits) for p, limits in DEFAULT_LIMITS.items()} == {
         "RR": ["LOW", "HIGH"], "SPO2": ["LOW"], "PR": ["LOW", "HIGH"],
     }  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("limits", "sides"),
+    [
+        (Limits(None, D(93), None, None), ["LOW"]),  # only a medium limit on the low side
+        (Limits(None, None, D(111), None), ["HIGH"]),  # only a medium limit on the high side
+        (Limits(D(40), None, None, None), ["LOW"]),
+        (Limits(None, None, None, D(131)), ["HIGH"]),
+        (Limits(D(40), D(50), D(111), D(131)), ["LOW", "HIGH"]),
+        (Limits(None, None, None, None), []),
+    ],
+)
+def test_a_side_is_watched_when_it_has_any_limit_at_all(limits: Limits, sides: list[Side]) -> None:
+    assert watched_sides(limits) == sides
 
 
 # REQ-ALM-01: the examples of the PRD, and the edges around them
@@ -155,6 +180,12 @@ def test_high_alarm_latches_when_the_value_returns() -> None:
 def test_high_alarm_is_not_cleared_before_10_s_of_normal() -> None:
     changes, _ = feed([140] * 6 + [80] * 10)  # normal 6..15 s, 9 s
     assert changes == [(5, "RAISE", "HIGH")]
+
+
+def test_a_latched_alarm_is_reported_cleared_once_however_long_the_value_stays_normal() -> None:
+    changes, alarm = feed([140] * 6 + [80] * 60)
+    assert changes == [(5, "RAISE", "HIGH"), (16, "CLEARED", None)]
+    assert alarm == OpenAlarm("HIGH", "ACTIVE", True)
 
 
 def test_a_cleared_high_alarm_that_recurs_is_the_same_alarm() -> None:
