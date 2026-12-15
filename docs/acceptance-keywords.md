@@ -61,3 +61,23 @@ MonitorLibrary: the patient monitor of a bed, a real process that sensors talk t
 | `The Patient Monitor Of ${patient} Is Switched On` | Starts the patient monitor and waits until the ward sees it CONNECTED. |
 | `The Patient Monitor Of ${patient} Loses Power` | Kills the process with no cleanup (SIGKILL). |
 | `The Patient Monitor Of ${patient} Should Be Shown As ${state}` | CONNECTED, LOST or UNKNOWN, as the device list of the ward shows it. |
+
+## AlarmLibrary
+
+AlarmLibrary: the life of an alarm, and who may act on it.
+
+| Keyword | What it does |
+|---|---|
+| `${patient} Should Have A ${code} Alarm With ${priority} Priority` | Waits for the alarm to exist with that priority. A medium alarm may become high, so it is the priority that is waited for. |
+| `${patient} Should Have Exactly ${count} ${code} Alarms` | One condition is one alarm, not one per reading (REQ-ALM-02). |
+| `${patient} Should Have No Open Alarms` | Alarms of a closed session are never shown as current (REQ-ALM-08). |
+| `${who} Acknowledges The ${code} Alarm Of ${patient}` | Nurses and physicians of the patient's unit may. |
+| `${who} Is Refused Acknowledging The ${code} Alarm Of ${patient}` | Nobody logged in gets 401; everybody else who may not (another ward, a technician, an admin) gets 403. Nothing changes: the alarm is as it was. |
+| `Acknowledging The ${code} Alarm Of ${patient} Again Should Be Refused` | A second acknowledgement is 409 ALARM_NOT_ACTIVE, and the first stays the one on record. |
+| `Another Ward Has A Nurse` | A second unit, W2, with a nurse who works only there. |
+| `History Of The ${code} Alarm Of ${patient} Should Be Consistent` | The changes follow one another from the first (ACTIVE) to the alarm's state now; each step is an allowed one, has a time that does not go back and a reason, and only an acknowledgement by a person names a user. |
+| `Resolution Of The ${code} Alarm Of ${patient} Should Be ${resolution}` | Why it ended: ACKNOWLEDGED_AFTER_CLEAR, AUTO_RESOLVED, DATA_BACK, DISCHARGED or DEVICE_UNASSIGNED. |
+| `The ${code} Alarm Of ${patient} Should Be ${condition}` | ACTIVE, ACKNOWLEDGED or RESOLVED. Waits, as the readings decide when a condition clears. |
+| `The ${code} Alarm Of ${patient} Should Have Cleared` | The readings are back in range. A high alarm stays ACTIVE until a person says they saw it (it latches, REQ-ALM-04); a medium one resolves by itself. |
+| `The ${code} Alarm Of ${patient} Was Acknowledged By ${who}` | The alarm and its history name the person who acknowledged it. |
+| `The Ward Has A Physician` | An admin makes a physician who works on unit W1, the unit of the patients. |

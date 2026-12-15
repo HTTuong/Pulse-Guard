@@ -7,6 +7,7 @@ Library           acceptance.libraries.Platform
 Library           acceptance.libraries.WardLibrary
 Library           acceptance.libraries.DeviceLibrary
 Library           acceptance.libraries.MonitorLibrary
+Library           acceptance.libraries.AlarmLibrary
 
 *** Keywords ***
 Start The System For This Suite

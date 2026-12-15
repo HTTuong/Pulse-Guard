@@ -19,6 +19,7 @@ import pytest
 from robot.api import TestSuite as RobotSuite  # not `TestSuite`: pytest would collect it
 
 from acceptance.libraries import state, words
+from acceptance.libraries.AlarmLibrary import AlarmLibrary, _person, history_problems
 from acceptance.libraries.DeviceLibrary import DeviceLibrary
 from acceptance.libraries.MonitorLibrary import MonitorLibrary
 from acceptance.libraries.WardLibrary import WardLibrary
@@ -26,7 +27,7 @@ from tests.system.harness import Bed
 
 pytestmark = pytest.mark.meta
 ROOT = Path(__file__).resolve().parents[2]
-LIBRARIES = (WardLibrary, DeviceLibrary, MonitorLibrary)
+LIBRARIES = (WardLibrary, DeviceLibrary, MonitorLibrary, AlarmLibrary)
 
 
 class FakeProcess:
@@ -61,6 +62,7 @@ class FakeProcess:
 @dataclass
 class FakeAnswer:
     body: Any
+    status_code: int = 200
 
     def json(self) -> Any:
         return self.body
@@ -81,6 +83,10 @@ class FakeSystem:
     started: list[tuple[str, str, str, int]] = field(default_factory=list)
     processes: dict[str, FakeProcess] = field(default_factory=dict)
     calls: list[tuple[str, str, str]] = field(default_factory=list)
+    alarm_list: list[dict[str, Any]] = field(default_factory=list)
+    statuses: dict[str, int] = field(default_factory=dict)  # path -> status of a call to it
+    tokens: dict[str, str] = field(default_factory=dict)
+    base_url: str = "http://127.0.0.1:1"
 
     def equipped_bed(self, number: int, sensors: dict[str, str], given_name: str = "Test") -> Bed:
         bed = Bed(f"session-{number}", f"SN-PM-{number:04d}", 9000 + number, "credential", sensors,
@@ -99,8 +105,17 @@ class FakeSystem:
     def monitor(self, bed: Bed) -> FakeProcess:
         return self.processes.setdefault(f"monitor-{bed.monitor}", FakeProcess(bed.monitor))
 
+    def alarms(self, bed: Bed) -> list[dict[str, Any]]:
+        return self.alarm_list
+
     def call(self, who: str, method: str, path: str, body: Any = None, expect: Any = 200) -> Any:
         self.calls.append((who, method, path))
+        if path in self.statuses:
+            return FakeAnswer({"code": "ALARM_NOT_ACTIVE"}, self.statuses[path])
+        if path.endswith("/acknowledge"):
+            return FakeAnswer({})
+        if path == "/auth/me":
+            return FakeAnswer({"user_id": f"id-of-{who}"})
         if path.startswith("/devices"):
             return FakeAnswer({"items": [
                 {"id": f"id-{s}", "serial": s, "status": st.split("/")[0],
@@ -399,7 +414,12 @@ def keyword_names() -> list[tuple[str, str]]:
 def test_every_library_has_keywords_and_every_keyword_says_in_its_documentation_what_it_does() -> (
     None
 ):
-    assert {lib for lib, _ in keyword_names()} == {"WardLibrary", "DeviceLibrary", "MonitorLibrary"}
+    assert {lib for lib, _ in keyword_names()} == {
+        "WardLibrary",
+        "DeviceLibrary",
+        "MonitorLibrary",
+        "AlarmLibrary",
+    }
     for library in LIBRARIES:
         for name in dir(library):
             method = getattr(library, name)
@@ -468,6 +488,7 @@ def test_a_suite_with_every_keyword_resolves_in_a_dry_run() -> None:
     suite.resource.imports.library("acceptance.libraries.WardLibrary")
     suite.resource.imports.library("acceptance.libraries.DeviceLibrary")
     suite.resource.imports.library("acceptance.libraries.MonitorLibrary")
+    suite.resource.imports.library("acceptance.libraries.AlarmLibrary")
     case = suite.tests.create("Every keyword")
     for _, name in keyword_names():
         case.body.create_keyword(name=re.sub(r"\$\{\w+\}", "Anna", name))
@@ -506,3 +527,163 @@ def test_the_keyword_document_is_the_one_the_libraries_give() -> None:
     assert DOC.read_text("utf-8") == render(), (
         "update it: python -m tests.acceptance_libraries.keyworddoc --write"
     )
+
+
+# ---- the alarm keywords --------------------------------------------------------------------
+
+
+def _alarm(**changes: Any) -> dict[str, Any]:
+    alarm: dict[str, Any] = {
+        "id": "alarm-1", "code": "SPO2_LOW", "state": "ACTIVE", "priority": "HIGH",
+        "condition_cleared": False, "started_at": "2026-12-15T10:00:00Z",
+        "acknowledged_at": None, "acknowledged_by": None, "resolved_at": None,
+        "resolution": None,
+    }  # fmt: skip
+    return {**alarm, **changes}
+
+
+def _step(at: str, before: str | None, after: str, user: str | None = None, **more: Any) -> Any:
+    event = {"at": at, "from_state": before, "to_state": after, "priority": "HIGH",
+             "by_user": user, "reason": "why"}  # fmt: skip
+    return {**event, **more}
+
+
+GOOD_ALARM = _alarm(
+    state="RESOLVED", acknowledged_at="2026-12-15T10:02:00Z", acknowledged_by="nurse-id",
+    resolved_at="2026-12-15T10:02:00Z", resolution="ACKNOWLEDGED_AFTER_CLEAR",
+)  # fmt: skip
+GOOD_HISTORY = [
+    _step("2026-12-15T10:00:00Z", None, "ACTIVE"),
+    _step("2026-12-15T10:02:00Z", "ACTIVE", "RESOLVED", "nurse-id"),
+]
+
+
+def test_a_history_that_leads_to_the_state_of_the_alarm_has_no_problem() -> None:
+    assert history_problems(GOOD_ALARM, GOOD_HISTORY) == []
+
+
+@pytest.mark.parametrize(
+    ("alarm_changes", "history", "complaint"),
+    [
+        ({}, [], "no history"),
+        (
+            {},
+            [GOOD_HISTORY[0], _step("2026-12-15T10:01:00Z", "ACKNOWLEDGED", "RESOLVED")],
+            "starts from ACKNOWLEDGED, not ACTIVE",
+        ),
+        (
+            {},
+            [_step("2026-12-15T10:00:00Z", None, "RESOLVED")],
+            "None to RESOLVED is not allowed",
+        ),
+        (
+            {},
+            [GOOD_HISTORY[0], _step("2026-12-15T09:00:00Z", "ACTIVE", "RESOLVED", "nurse-id")],
+            "dated before",
+        ),
+        (
+            {},
+            [GOOD_HISTORY[0], _step("2026-12-15T10:02:00Z", "ACTIVE", "RESOLVED", "nurse-id",
+                                    reason="")],
+            "has no reason",
+        ),
+        (
+            {},
+            [GOOD_HISTORY[0], _step("2026-12-15T10:01:00Z", "ACTIVE", "ACTIVE", "someone"),
+             GOOD_HISTORY[1]],
+            "names a person but is not an acknowledgement",
+        ),
+        ({"state": "ACKNOWLEDGED"}, GOOD_HISTORY, "history ends RESOLVED, the alarm is"),
+        ({"priority": "MEDIUM"}, GOOD_HISTORY, "history ends with HIGH, the alarm has MEDIUM"),
+        ({"started_at": "2026-12-15T09:59:00Z"}, GOOD_HISTORY, "it starts at"),
+        ({"resolved_at": "2026-12-15T10:03:00Z"}, GOOD_HISTORY, "resolved at"),
+        ({"acknowledged_by": "somebody-else"}, GOOD_HISTORY, "not in the history"),
+        ({"acknowledged_at": None, "acknowledged_by": None},
+         [GOOD_HISTORY[0], _step("2026-12-15T10:01:00Z", "ACTIVE", "ACKNOWLEDGED", "nurse-id"),
+          _step("2026-12-15T10:02:00Z", "ACKNOWLEDGED", "RESOLVED")],
+         "an acknowledgement the alarm does not"),
+    ],
+)  # fmt: skip
+def test_a_history_is_not_consistent_in_each_way_it_can_go_wrong(
+    alarm_changes: dict[str, Any], history: list[dict[str, Any]], complaint: str
+) -> None:
+    problems = history_problems({**GOOD_ALARM, **alarm_changes}, history)
+    assert any(complaint in problem for problem in problems), problems
+
+
+def test_a_person_of_the_ward_is_found_by_the_words_a_nurse_would_use() -> None:
+    assert _person("The Nurse") == "nurse"
+    assert _person("the nurse of ANOTHER ward") == "other_nurse"
+    assert _person("Nobody") == "nobody"
+    with pytest.raises(AssertionError, match=r"nobody called The Janitor\. Known: the nurse"):
+        _person("The Janitor")
+
+
+def test_one_condition_is_one_alarm_and_the_message_says_what_was_found(
+    system: FakeSystem,
+) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    system.alarm_list = [_alarm(), _alarm(id="alarm-2", state="RESOLVED")]
+    AlarmLibrary().should_have_alarms("Anna", "2", "spo2_low")  # case does not matter
+    with pytest.raises(AssertionError, match=r"has 2 SPO2_LOW alarms, expected 1"):
+        AlarmLibrary().should_have_alarms("Anna", "1", "SPO2_LOW")
+    with pytest.raises(AssertionError, match="has 2 SPO2_LOW alarms, expected one"):
+        AlarmLibrary().alarm_should_have_cleared("SPO2_LOW", "Anna")
+
+
+def test_the_alarm_of_a_patient_is_waited_for_and_a_wrong_state_names_the_one_seen(
+    system: FakeSystem,
+) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    system.alarm_list = [_alarm()]
+    AlarmLibrary().alarm_should_be("SPO2_LOW", "Anna", "active")
+    with pytest.raises(AssertionError, match="to be RESOLVED, but found ACTIVE"):
+        AlarmLibrary().alarm_should_be("SPO2_LOW", "Anna", "RESOLVED")
+    with pytest.raises(AssertionError, match="is not an alarm state"):
+        AlarmLibrary().alarm_should_be("SPO2_LOW", "Anna", "SLEEPING")
+
+
+def test_a_refused_acknowledgement_must_be_403_or_for_nobody_401(
+    system: FakeSystem, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "httpx.post",
+        lambda url, **_: FakeAnswer({}, system.statuses["/alarms/alarm-1/acknowledge"]),
+    )
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    system.alarm_list = [_alarm()]
+    system.statuses["/alarms/alarm-1/acknowledge"] = 403
+    AlarmLibrary().is_refused("The Technician", "SPO2_LOW", "Anna")
+    with pytest.raises(AssertionError, match="expected 401, got 403"):
+        AlarmLibrary().is_refused("Nobody", "SPO2_LOW", "Anna")
+    system.statuses["/alarms/alarm-1/acknowledge"] = 200
+    with pytest.raises(AssertionError, match="expected 403, got 200"):
+        AlarmLibrary().is_refused("The Admin", "SPO2_LOW", "Anna")
+
+
+def test_an_acknowledgement_that_is_refused_is_reported_with_the_answer(
+    system: FakeSystem,
+) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    system.alarm_list = [_alarm()]
+    AlarmLibrary().acknowledges("The Nurse", "SPO2_LOW", "Anna")
+    system.statuses["/alarms/alarm-1/acknowledge"] = 403
+    with pytest.raises(AssertionError, match="could not acknowledge the SPO2_LOW alarm of Anna"):
+        AlarmLibrary().acknowledges("The Physician", "SPO2_LOW", "Anna")
+
+
+def test_the_person_who_acknowledged_is_named_in_the_alarm_and_alone_in_its_history(
+    system: FakeSystem,
+) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    mine = _alarm(state="ACKNOWLEDGED", acknowledged_by="id-of-nurse")
+    system.alarm_list = [mine]
+    system.answers["/alarms/alarm-1"] = {"history": [_step("t", None, "ACTIVE", "id-of-nurse")]}
+    AlarmLibrary().acknowledged_by("SPO2_LOW", "Anna", "The Nurse")
+    with pytest.raises(
+        AssertionError, match="was acknowledged by id-of-nurse, not by The Physician"
+    ):
+        AlarmLibrary().acknowledged_by("SPO2_LOW", "Anna", "The Physician")
+    system.answers["/alarms/alarm-1"] = {"history": [_step("t", None, "ACTIVE", "someone-else")]}
+    with pytest.raises(AssertionError, match="The history names"):
+        AlarmLibrary().acknowledged_by("SPO2_LOW", "Anna", "The Nurse")
