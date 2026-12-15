@@ -49,11 +49,13 @@ class Platform:
 
     @keyword("The Backend Should Be Healthy")
     def the_backend_should_be_healthy(self) -> None:
+        """The health answer says the backend and its database are both fine."""
         health = httpx.get(f"{state.current().base_url}/api/v1/health", timeout=5).json()
         assert (health["status"], health["database"]) == ("ok", "ok"), health
 
     @keyword("A Request Without A Token Should Be Refused")
     def a_request_without_a_token_should_be_refused(self, path: str) -> None:
+        """A call to the path with no token gets 401 and a problem document, never data."""
         answer = httpx.get(f"{state.current().base_url}/api/v1{path}", timeout=5)
         assert answer.status_code == 401, f"{path}: {answer.status_code} {answer.text}"
         assert answer.headers["content-type"].startswith("application/problem+json")

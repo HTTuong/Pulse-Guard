@@ -27,6 +27,17 @@ PULSEGUARD_ENV=ci robot -A acceptance/robot.args acceptance/suites     # the wid
 
 The reports are in `reports/robot/` (`log.html` has the last lines of every process for a failed test).
 
+## Keywords
+
+Four libraries, all in the words of the ward ([`docs/acceptance-keywords.md`](../docs/acceptance-keywords.md), written from the code):
+
+- **Platform**: the whole system for a suite: start, stop, health.
+- **WardLibrary**: what staff do and see: `Anna Is Admitted With A Pulse Oximeter`, `The Nurse Discharges Anna`, `The Devices Of Anna Should Be AVAILABLE`.
+- **DeviceLibrary**: the sensors, as simulator processes: `Start Sensor With Scenario desaturation For Anna`, `The Sensor Of Anna Should Be Shown As CONNECTED`.
+- **MonitorLibrary**: the patient monitor of a bed: `The Patient Monitor Of Anna Is Switched On`, `... Loses Power`.
+
+A patient is named in the test and the libraries find her bed, devices and processes by that name (`libraries/state.py`). A keyword name never has a URL, a verb of HTTP or an id in it. The libraries are tested without a process, with a fake system in place of the real one (`tests/acceptance_libraries/`).
+
 ## Rules for a suite
 
 - It starts with `Resource    ../resources/common.resource` and uses `Suite Setup    Start The System For This Suite`.

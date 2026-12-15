@@ -255,14 +255,16 @@ class System:
         result: dict[str, Any] = self.call("technician", "POST", "/devices", body, 201).json()
         return result
 
-    def equipped_bed(self, number: int, sensors: dict[str, str]) -> Bed:
-        """Register devices, a patient, admit them to a free bed, assign everything: all by API."""
+    def equipped_bed(self, number: int, sensors: dict[str, str], given_name: str = "Test") -> Bed:
+        """Register devices, a patient, admit them to a free bed, assign everything: all by API.
+        `given_name` is for a reader of a Robot log (acceptance/); the tests keep "Test"."""
         monitor = f"SN-PM-{number:04d}"
         registered = {monitor: self.register(monitor, "PATIENT_MONITOR")}
         for serial, device_type in sensors.items():
             registered[serial] = self.register(serial, device_type)
         patient = self.call("nurse", "POST", "/patients", {
-            "mrn": f"TEST-{number:04d}", "given_name": "Test", "family_name": f"Patient {number}",
+            "mrn": f"TEST-{number:04d}", "given_name": given_name,
+            "family_name": f"Patient {number}",
         }, 201).json()  # fmt: skip
         session = self.call("nurse", "POST", "/sessions", {
             "patient_id": patient["id"], "bed_id": self.free_bed(),

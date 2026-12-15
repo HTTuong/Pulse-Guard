@@ -1,0 +1,423 @@
+"""The Robot keyword libraries, tested without a process (lesson 17/01).
+
+A fake system stands where the real one is: it records what a keyword asked of it and answers
+what a test tells it to. What is tested is what the libraries own: which words mean which
+devices, the checks and their messages, the waiting, and that the keywords read like a person
+(no URL, no verb of HTTP) and do not clash. That the real system does the right thing is the
+job of the suites in acceptance/suites.
+"""
+
+import re
+import threading
+import time
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import pytest
+from robot.api import TestSuite as RobotSuite  # not `TestSuite`: pytest would collect it
+
+from acceptance.libraries import state, words
+from acceptance.libraries.DeviceLibrary import DeviceLibrary
+from acceptance.libraries.MonitorLibrary import MonitorLibrary
+from acceptance.libraries.WardLibrary import WardLibrary
+from tests.system.harness import Bed
+
+pytestmark = pytest.mark.meta
+ROOT = Path(__file__).resolve().parents[2]
+LIBRARIES = (WardLibrary, DeviceLibrary, MonitorLibrary)
+
+
+class FakeProcess:
+    def __init__(self, name: str) -> None:
+        self.name, self.started, self.killed, self.stopped, self.code = name, False, False, False, 0
+
+    def start(self) -> "FakeProcess":
+        self.started = True
+        return self
+
+    def kill(self) -> None:
+        self.killed = True
+
+    def stop(self) -> None:
+        self.stopped = True
+
+    def wait(self, timeout: float) -> int:
+        return self.code
+
+    def tail(self) -> str:
+        return f"last words of {self.name}"
+
+
+@dataclass
+class FakeAnswer:
+    body: Any
+
+    def json(self) -> Any:
+        return self.body
+
+    @property
+    def text(self) -> str:
+        return str(self.body)
+
+
+@dataclass
+class FakeSystem:
+    """Answers `call` from `answers` (path -> body); `states` gives each device's connection."""
+
+    answers: dict[str, Any] = field(default_factory=dict)
+    states: dict[str, str] = field(default_factory=dict)
+    stored: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    beds: list[Bed] = field(default_factory=list)
+    started: list[tuple[str, str, str, int]] = field(default_factory=list)
+    processes: dict[str, FakeProcess] = field(default_factory=dict)
+    calls: list[tuple[str, str, str]] = field(default_factory=list)
+
+    def equipped_bed(self, number: int, sensors: dict[str, str], given_name: str = "Test") -> Bed:
+        bed = Bed(f"session-{number}", f"SN-PM-{number:04d}", 9000 + number, "credential", sensors,
+                  {s: f"id-{s}" for s in [f"SN-PM-{number:04d}", *sensors]})  # fmt: skip
+        self.beds.append(bed)
+        return bed
+
+    def sensor(self, bed: Bed, serial: str, scenario: str, seconds: int, **_: Any) -> FakeProcess:
+        self.started.append((bed.session_id, serial, scenario, seconds))
+        return self.processes.setdefault(f"sensor-{serial}", FakeProcess(f"sensor-{serial}"))
+
+    def monitor(self, bed: Bed) -> FakeProcess:
+        return self.processes.setdefault(f"monitor-{bed.monitor}", FakeProcess(bed.monitor))
+
+    def call(self, who: str, method: str, path: str, body: Any = None, expect: Any = 200) -> Any:
+        self.calls.append((who, method, path))
+        if path.startswith("/devices"):
+            return FakeAnswer({"items": [
+                {"id": f"id-{s}", "serial": s, "status": st.split("/")[0],
+                 "connection": {"state": st.split("/")[-1]}} for s, st in self.states.items()
+            ]})  # fmt: skip
+        return FakeAnswer(self.answers[path])
+
+    def readings(self, bed: Bed, parameter: str, minutes: int = 15) -> list[dict[str, Any]]:
+        return self.stored.get(parameter, [])
+
+
+@pytest.fixture
+def system(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeSystem]:
+    fake = FakeSystem()
+    state.start(fake)  # type: ignore[arg-type]
+    monkeypatch.setattr(state, "limit", lambda name, default: 0.3)  # no test waits for long
+    yield fake
+    state.stop()
+
+
+# ---- which words mean which devices --------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("said", "kinds"),
+    [
+        ("A Pulse Oximeter", {"pulse oximeter": "PULSE_OXIMETER"}),
+        ("a respiration sensor", {"respiration sensor": "RESPIRATION"}),
+        ("A Pulse Oximeter And A Respiration Sensor", {"pulse oximeter": "PULSE_OXIMETER",
+                                                        "respiration sensor": "RESPIRATION"}),
+    ],
+)  # fmt: skip
+def test_the_words_for_sensors_mean_their_device_kinds(said: str, kinds: dict[str, str]) -> None:
+    assert words.sensor_kinds(said) == kinds
+
+
+def test_admitting_a_patient_with_no_sensor_named_says_what_to_write() -> None:
+    with pytest.raises(AssertionError, match="say which sensors"):
+        words.sensor_kinds("a thermometer")
+
+
+def test_a_patient_is_admitted_with_a_monitor_and_the_sensors_named_and_found_again_by_name(
+    system: FakeSystem,
+) -> None:
+    ward = WardLibrary()
+    ward.is_admitted_with("Anna", "A Pulse Oximeter And A Respiration Sensor")
+    ward.is_admitted_with("Ben", "A Pulse Oximeter")
+    first, second = system.beds
+    assert first.sensors == {"SN-PO-0001": "PULSE_OXIMETER", "SN-RR-0001": "RESPIRATION"}
+    assert second.sensors == {"SN-PO-0002": "PULSE_OXIMETER"}  # the next number, its own devices
+    assert state.bed_of("anna") is first and state.bed_of("Ben") is second  # case is not a name
+
+
+def test_a_name_is_used_once_and_an_unknown_name_lists_who_is_there(system: FakeSystem) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    with pytest.raises(AssertionError, match="already in this test"):
+        WardLibrary().is_admitted_with("ANNA", "A Pulse Oximeter")
+    with pytest.raises(AssertionError, match=r"no patient called Cleo\. Admitted so far: Anna"):
+        state.bed_of("Cleo")
+
+
+def test_a_keyword_before_the_suite_setup_says_what_is_missing() -> None:
+    state.stop()
+    with pytest.raises(AssertionError, match="Start PulseGuard"):
+        state.current()
+
+
+# ---- sensors -------------------------------------------------------------------------------
+
+
+def test_a_sensor_starts_for_the_length_of_its_scenario_or_the_one_asked(
+    system: FakeSystem,
+) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter And A Respiration Sensor")
+    device = DeviceLibrary()
+    device.start_sensor_with_scenario("desaturation", "Anna")
+    device.start_sensor_with_scenario("normal", "Anna", seconds="12")  # a string, as from a .robot
+    device.start_respiration_sensor("Anna", "tachycardia")
+    assert system.started == [
+        ("session-1", "SN-PO-0001", "desaturation", 70),
+        ("session-1", "SN-PO-0001", "normal", 12),
+        ("session-1", "SN-RR-0001", "tachycardia", 70),
+    ]
+    assert all(p.started for p in system.processes.values())
+
+
+def test_an_unknown_scenario_and_a_sensor_the_patient_does_not_have_are_said_plainly(
+    system: FakeSystem,
+) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    with pytest.raises(AssertionError, match="no scenario called panic. Known: desaturation"):
+        DeviceLibrary().start_sensor_with_scenario("panic", "Anna")
+    with pytest.raises(AssertionError, match="Anna has no respiration"):
+        DeviceLibrary().start_respiration_sensor("Anna", "normal")
+    with pytest.raises(AssertionError, match="No pulse oximeter of Anna was started"):
+        DeviceLibrary().the_sensor_loses_power("Anna")
+
+
+def test_a_sensor_that_loses_power_is_killed_not_stopped(system: FakeSystem) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    DeviceLibrary().start_sensor_with_scenario("normal", "Anna")
+    DeviceLibrary().the_sensor_loses_power("Anna")
+    process = system.processes["sensor-SN-PO-0001"]
+    assert process.killed and not process.stopped
+
+
+def test_a_sensor_that_ends_with_an_error_fails_with_what_it_said(system: FakeSystem) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    DeviceLibrary().start_sensor_with_scenario("normal", "Anna")
+    system.processes["sensor-SN-PO-0001"].code = 3
+    with pytest.raises(AssertionError, match="ended with code 3:\nlast words of sensor-SN-PO-0001"):
+        DeviceLibrary().the_sensor_should_finish("Anna")
+
+
+# ---- what the ward shows, and waiting for it -----------------------------------------------
+
+
+def test_a_connection_state_is_checked_by_waiting_and_a_wrong_one_names_what_was_wanted(
+    system: FakeSystem,
+) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    system.states = {"SN-PO-0001": "ASSIGNED/CONNECTED", "SN-PM-0001": "ASSIGNED/UNKNOWN"}
+    DeviceLibrary().the_sensor_should_be_shown_as("Anna", "connected")  # any case
+    with pytest.raises(
+        AssertionError,
+        match="Waited 0.3 s for the pulse oximeter of Anna .* LOST, but found CONNECTED",
+    ):
+        DeviceLibrary().the_sensor_should_be_shown_as("Anna", "LOST")
+    with pytest.raises(AssertionError, match="patient monitor of Anna to be shown as CONNECTED"):
+        MonitorLibrary().should_be_shown_as("Anna", "CONNECTED")
+    with pytest.raises(AssertionError, match="'ONLINE' is not a connection state"):
+        MonitorLibrary().should_be_shown_as("Anna", "ONLINE")
+
+
+def test_switching_a_monitor_on_waits_until_it_is_seen_and_off_and_power_loss_differ(
+    system: FakeSystem,
+) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    system.states = {"SN-PM-0001": "ASSIGNED/UNKNOWN"}
+    with pytest.raises(AssertionError, match="to be shown as CONNECTED"):
+        MonitorLibrary().is_switched_on("Anna")  # started, but the ward never saw it
+    system.states = {"SN-PM-0001": "ASSIGNED/CONNECTED"}
+    MonitorLibrary().is_switched_on("Anna")
+    MonitorLibrary().is_switched_off("Anna")
+    process = system.processes["monitor-SN-PM-0001"]
+    assert process.started and process.stopped and not process.killed
+    MonitorLibrary().loses_power("Anna")
+    assert process.killed
+
+
+def test_devices_of_a_patient_must_all_have_the_status_and_the_wrong_ones_are_named(
+    system: FakeSystem,
+) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    system.states = {"SN-PM-0001": "AVAILABLE/UNKNOWN", "SN-PO-0001": "ASSIGNED/UNKNOWN"}
+    with pytest.raises(
+        AssertionError, match=r"should be AVAILABLE, but: \{'SN-PO-0001': 'ASSIGNED'"
+    ):
+        WardLibrary().the_devices_should_be("Anna", "available")
+    system.states = {"SN-PM-0001": "AVAILABLE/UNKNOWN"}
+    with pytest.raises(AssertionError, match="Devices of Anna not listed"):
+        WardLibrary().the_devices_should_be("Anna", "AVAILABLE")
+
+
+def test_a_session_status_is_compared_in_any_case(system: FakeSystem) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    system.answers["/sessions/session-1"] = {"status": "CLOSED"}
+    WardLibrary().the_session_should_be("Anna", "closed")
+    with pytest.raises(AssertionError, match="The session of Anna is CLOSED, expected OPEN"):
+        WardLibrary().the_session_should_be("Anna", "OPEN")
+
+
+def numbers(*seqs: int, serial: str = "SN-PO-0001") -> list[dict[str, Any]]:
+    return [{"serial": serial, "seq": n} for n in seqs]
+
+
+def test_no_reading_lost_accepts_a_run_from_one_and_names_a_gap_a_repeat_and_nothing(
+    system: FakeSystem,
+) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    ward = WardLibrary()
+    system.stored = {"PR": numbers(1, 3, 5), "SPO2": numbers(2, 4, 6)}  # PR odd, SPO2 even
+    ward.no_reading_should_be_lost("Anna")
+    system.stored = {"PR": numbers(1, 3), "SPO2": numbers(2, 4, 6)}
+    with pytest.raises(AssertionError, match=r"SN-PO-0001 of Anna: .*gap or a repeat: \[1, 2, 3"):
+        ward.no_reading_should_be_lost("Anna")
+    system.stored = {"PR": numbers(1, 3, 3), "SPO2": numbers(2, 4, 6)}
+    with pytest.raises(AssertionError, match="gap or a repeat"):
+        ward.no_reading_should_be_lost("Anna")
+    system.stored = {}
+    with pytest.raises(AssertionError, match="SN-PO-0001 of Anna: nothing stored"):
+        ward.no_reading_should_be_lost("Anna")
+
+
+def test_the_count_of_stored_readings_must_be_exact_and_the_failure_says_what_was_found(
+    system: FakeSystem,
+) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    system.stored = {"PR": numbers(1, 3, 5)}
+    WardLibrary().should_have_stored_readings("Anna", "3", "pr")
+    with pytest.raises(
+        AssertionError, match="Waited 0.3 s for 2 stored readings of PR for Anna, but found 3"
+    ):
+        WardLibrary().should_have_stored_readings("Anna", "2", "PR")
+
+
+# ---- the keywords read like a person --------------------------------------------------------
+
+
+def keyword_names() -> list[tuple[str, str]]:
+    found = []
+    for library in LIBRARIES:
+        for name in dir(library):
+            method = getattr(library, name)
+            if hasattr(method, "robot_name"):
+                found.append((library.__name__, method.robot_name))
+    return found
+
+
+def test_every_library_has_keywords_and_every_keyword_says_in_its_documentation_what_it_does() -> (
+    None
+):
+    assert {lib for lib, _ in keyword_names()} == {"WardLibrary", "DeviceLibrary", "MonitorLibrary"}
+    for library in LIBRARIES:
+        for name in dir(library):
+            method = getattr(library, name)
+            if hasattr(method, "robot_name"):
+                assert (method.__doc__ or "").strip(), f"{library.__name__}.{name}: no docstring"
+
+
+def test_no_keyword_name_talks_http_or_shows_an_id_or_a_url() -> None:
+    forbidden = re.compile(
+        r"\b(post|get|put|delete|patch|http|json|uuid|api|endpoint)\b|[/_]", re.I
+    )
+    for library, name in keyword_names():
+        assert not forbidden.search(name), f"{library}: '{name}' is written for a machine"
+
+
+def test_every_keyword_is_a_sentence_of_two_to_ten_words() -> None:
+    for library, name in keyword_names():
+        count = len(re.sub(r"\$\{\w+\}", "x", name).split())
+        assert 2 <= count <= 10, f"{library}: '{name}' has {count} words"
+
+
+def test_no_text_is_taken_by_two_keywords() -> None:
+    """With embedded arguments two names can match the same line; Robot then stops with an
+    error at run time. Each keyword is filled with sample words and tried against all the others."""
+    names = [name for _, name in keyword_names()]
+    patterns = {
+        name: re.compile(
+            "(.+?)".join(re.escape(piece) for piece in re.split(r"\$\{\w+\}", name)), re.I
+        )
+        for name in names
+    }
+    for name in names:
+        sample = re.sub(r"\$\{\w+\}", "Anna", name)
+        takers = [n for n, pattern in patterns.items() if pattern.fullmatch(sample)]
+        assert takers == [name], f"'{sample}' is taken by {takers}"
+
+
+def used_in_a_suite(name: str, text: str) -> bool:
+    """Is there a line of the suite that says this keyword, with anything for each ${argument}?"""
+    pieces = [re.escape(piece) for piece in re.split(r"\$\{\w+\}", name)]
+    line = r"^\s+(?:\$\{\w+\}\s*=\s+)?" + ".+".join(pieces) + r"(\s|$)"
+    return re.search(line, text, re.M | re.I) is not None
+
+
+def test_the_keywords_no_suite_uses_yet_are_listed_and_the_list_only_gets_shorter() -> None:
+    suites = (ROOT / "acceptance" / "suites").glob("*.robot")
+    texts = [p.read_text("utf-8") for p in suites]
+    every = {name for _, name in keyword_names()}
+    used = {name for name in every if any(used_in_a_suite(name, t) for t in texts)}
+    assert every - used <= NOT_USED_YET, sorted(every - used - NOT_USED_YET)
+    assert not (NOT_USED_YET & used), f"now used, take off the list: {sorted(NOT_USED_YET & used)}"
+
+
+# Written in 17/01 for the suites of 18/01 to 20/01. Each lesson takes its keywords off this list.
+NOT_USED_YET: set[str] = {
+    "The Nurse Discharges ${patient}",
+    "The Session Of ${patient} Should Be ${status}",
+    "The Devices Of ${patient} Should Be ${status}",
+    "Start The Respiration Sensor Of ${patient} With Scenario ${scenario}",
+    "The Respiration Sensor Of ${patient} Should Be Shown As ${state}",
+    "The Patient Monitor Of ${patient} Is Switched Off",
+    "The Sensor Of ${patient} Loses Power",
+}
+
+
+def test_a_suite_with_every_keyword_resolves_in_a_dry_run() -> None:
+    """The names above are the ones a .robot file would write: build such a suite in memory."""
+    suite = RobotSuite("All keywords")
+    suite.resource.imports.library("acceptance.libraries.WardLibrary")
+    suite.resource.imports.library("acceptance.libraries.DeviceLibrary")
+    suite.resource.imports.library("acceptance.libraries.MonitorLibrary")
+    case = suite.tests.create("Every keyword")
+    for _, name in keyword_names():
+        case.body.create_keyword(name=re.sub(r"\$\{\w+\}", "Anna", name))
+    result = suite.run(dryrun=True, output=None, log=None, report=None, stdout=None, stderr=None)
+    assert result.return_code == 0, result.suite.tests[0].message
+
+
+def test_a_state_that_comes_later_is_waited_for_and_found(
+    system: FakeSystem, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Waiting is on the state, not a fixed pause: the sensor is LOST at once or after a while,
+    and the keyword returns when it is, not when the limit is up."""
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    system.states = {"SN-PO-0001": "ASSIGNED/CONNECTED"}
+    monkeypatch.setattr(state, "limit", lambda name, default: 5.0)
+    timer = threading.Timer(0.5, lambda: system.states.update({"SN-PO-0001": "ASSIGNED/LOST"}))
+    timer.start()
+    started = time.monotonic()
+    DeviceLibrary().the_sensor_should_be_shown_as("Anna", "LOST")
+    timer.join()
+    assert 0.4 <= time.monotonic() - started < 2.5
+
+
+def test_each_sensor_is_shown_by_its_own_serial_not_by_the_other_ones(system: FakeSystem) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter And A Respiration Sensor")
+    system.states = {"SN-PO-0001": "ASSIGNED/CONNECTED", "SN-RR-0001": "ASSIGNED/LOST"}
+    DeviceLibrary().the_sensor_should_be_shown_as("Anna", "CONNECTED")
+    DeviceLibrary().the_respiration_sensor_should_be_shown_as("Anna", "LOST")
+    with pytest.raises(AssertionError, match="respiration sensor of Anna .* CONNECTED"):
+        DeviceLibrary().the_respiration_sensor_should_be_shown_as("Anna", "CONNECTED")
+
+
+def test_the_keyword_document_is_the_one_the_libraries_give() -> None:
+    from tests.acceptance_libraries.keyworddoc import DOC, render
+
+    assert DOC.read_text("utf-8") == render(), (
+        "update it: python -m tests.acceptance_libraries.keyworddoc --write"
+    )

@@ -4,6 +4,9 @@ Documentation     What every suite shares: the settings of the environment, the 
 ...               `Resource    ../resources/common.resource` and nothing else of this kind.
 Variables         ${CURDIR}/../variables/%{PULSEGUARD_ENV=local}.py
 Library           acceptance.libraries.Platform
+Library           acceptance.libraries.WardLibrary
+Library           acceptance.libraries.DeviceLibrary
+Library           acceptance.libraries.MonitorLibrary
 
 *** Keywords ***
 Start The System For This Suite
