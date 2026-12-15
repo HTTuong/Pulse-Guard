@@ -167,3 +167,23 @@ def test_the_acceptance_suites_run_in_the_system_job_with_ci_settings_and_keep_t
     assert upload["if"] == "always()" and upload["with"]["path"] == "reports/robot"
     assert upload["with"]["if-no-files-found"] == "error"
     assert "robot" not in " ".join(commands("test"))  # a push does not wait for them
+
+
+def test_the_system_job_installs_a_pinned_toxiproxy_and_checks_its_hash_before_using_it() -> None:
+    steps = jobs()["system"]["steps"]
+    install = next(s for s in steps if "toxiproxy" in s.get("name", "").lower())
+    script = install["run"]
+    version = re.search(r"/download/(v\d+\.\d+\.\d+)/toxiproxy-server-linux-amd64", script)
+    assert version, "the download must name a version, never `latest`"
+    digest = re.search(r"([0-9a-f]{64})\s+toxiproxy-server", script)
+    assert digest, "the binary must be checked against a sha256"
+    assert script.index("sha256sum --check") < script.index("chmod +x")  # check, then allow to run
+    assert (
+        "PULSEGUARD_TOXIPROXY=$PWD/toxiproxy-server" in script
+    )  # what tests/system/toxiproxy.py reads
+    ci = (ROOT / "docs" / "ci.md").read_text("utf-8")
+    assert version.group(1) in ci and digest.group(1) in ci  # the document says what the file does
+    assert steps.index(install) < max(
+        i for i, s in enumerate(steps) if "pytest" in s.get("run", "")
+    )
+    assert "toxiproxy" not in " ".join(commands("test")).lower()  # a push does not need it

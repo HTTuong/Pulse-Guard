@@ -153,6 +153,7 @@ class System:
     port: int = 0
     processes: dict[str, Process] = field(default_factory=dict)
     tokens: dict[str, str] = field(default_factory=dict)
+    toxiproxy: Any = None  # a tests.system.toxiproxy.Toxiproxy, once a test asks for links
 
     # ---- start and stop -----------------------------------------------------------------
 
@@ -214,6 +215,8 @@ class System:
     def down(self) -> None:
         for process in self.processes.values():
             process.kill()
+        if self.toxiproxy is not None:
+            self.toxiproxy.stop()
         if self.database_url:
             base = make_url(self.admin_url)
             admin = create_engine(base, isolation_level="AUTOCOMMIT")
@@ -279,13 +282,43 @@ class System:
 
     # ---- the devices ----------------------------------------------------------------------
 
+    def links(self, bed: Bed) -> tuple[Any, Any]:
+        """Put Toxiproxy on both links of a bed (lesson 22/01): sensor to monitor, and monitor
+        to backend. Call it before `monitor` and `sensor`, which then use the proxies' ports.
+        Returns (sensor_to_monitor, monitor_to_backend)."""
+        from tests.system.toxiproxy import Toxiproxy
+
+        if self.toxiproxy is None:
+            self.toxiproxy = Toxiproxy(self.workdir).start()
+        return (
+            self.toxiproxy.link(f"sensor-{bed.monitor}", bed.monitor_port),
+            self.toxiproxy.link(f"backend-{bed.monitor}", self.port),
+        )
+
+    def link(self, name: str) -> Any:
+        if self.toxiproxy is None or name not in self.toxiproxy.links:
+            raise KeyError(f"no link {name!r}: call System.links(bed) first")
+        return self.toxiproxy.links[name]
+
+    def backend_url_for(self, bed: Bed) -> str:
+        """What a monitor is told is the backend: the proxy if the bed has one."""
+        if self.toxiproxy is not None and f"backend-{bed.monitor}" in self.toxiproxy.links:
+            return str(self.toxiproxy.links[f"backend-{bed.monitor}"].url)
+        return self.base_url
+
+    def sensor_port_for(self, bed: Bed) -> int:
+        """The port a sensor connects to: the proxy's if the bed has one."""
+        if self.toxiproxy is not None and f"sensor-{bed.monitor}" in self.toxiproxy.links:
+            return int(self.toxiproxy.links[f"sensor-{bed.monitor}"].port)
+        return bed.monitor_port
+
     def monitor(self, bed: Bed) -> Process:
         name = f"monitor-{bed.monitor}"
         if name not in self.processes:
             self.processes[name] = Process(
                 name,
                 [sys.executable, "-m", "pulseguard.monitor", "--port", str(bed.monitor_port),
-                 "--serial", bed.monitor, "--backend", self.base_url,
+                 "--serial", bed.monitor, "--backend", self.backend_url_for(bed),
                  "--buffer", str(self.workdir / f"{bed.monitor}.sqlite3")],
                 self.env(PULSEGUARD_MONITOR_CREDENTIAL=bed.credential), self.workdir,
             )  # fmt: skip
@@ -301,7 +334,7 @@ class System:
         process = Process(
             f"sensor-{serial}-{run + 1}",
             [sys.executable, "-m", "pulseguard.simulator", "--connect",
-             f"127.0.0.1:{bed.monitor_port}", "--device", serial,
+             f"127.0.0.1:{self.sensor_port_for(bed)}", "--device", serial,
              "--device-type", bed.sensors[serial], "--scenario", scenario,
              "--seconds", str(seconds), "--seed", str(seed),
              *(["--state", str(self.workdir / f"{serial}.seq.json")] if state else [])],
