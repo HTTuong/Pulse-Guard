@@ -486,7 +486,6 @@ def test_the_keywords_no_suite_uses_yet_are_listed_and_the_list_only_gets_shorte
 NOT_USED_YET: set[str] = {
     "The Respiration Sensor Of ${patient} Should Be Shown As ${state}",
     "The Patient Monitor Of ${patient} Is Switched Off",
-    "The Sensor Of ${patient} Loses Power",
 }
 
 
@@ -894,3 +893,85 @@ def test_the_view_shows_no_alarm_beside_a_value_or_in_the_open_alarms(
     else:
         with pytest.raises(AssertionError, match="shows alarms for Anna"):
             WardLibrary().the_view_shows_no_alarm("Anna")
+
+
+# ---- lesson 24/01: an alarm is dated by the readings, and a sensor that lost power ----------
+
+
+def _at(second: int) -> dict[str, Any]:
+    return {"serial": "SN-PO-0001", "seq": second, "measured_at": f"2026-12-15T10:00:{second:02d}Z"}
+
+
+def _silent(system: FakeSystem, started: str, resolved: str | None) -> None:
+    """Readings at :00 to :10 and then from :26 on; an alarm dated as the given times say."""
+    system.stored["PR"] = [_at(s) for s in (*range(0, 11), *range(26, 40))]
+    system.alarm_list = [
+        _alarm(code="SENSOR_LOST", started_at=started, resolved_at=resolved, state="RESOLVED")
+    ]
+
+
+def test_an_alarm_starts_with_the_silence_when_it_is_dated_15_s_after_the_last_reading(
+    system: FakeSystem,
+) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    alarms = AlarmLibrary()
+    _silent(system, "2026-12-15T10:00:25Z", None)  # 10 + 15
+    alarms.alarm_starts_with_the_silence("SENSOR_LOST", "Anna")
+    for wrong in ("2026-12-15T10:00:24Z", "2026-12-15T10:00:26Z"):  # a second early, a second late
+        _silent(system, wrong, None)
+        system.stored["PR"] = [_at(s) for s in range(0, 11)]  # nothing after the silence
+        with pytest.raises(AssertionError, match=r"starts \d+\.\d s after her last reading"):
+            alarms.alarm_starts_with_the_silence("SENSOR_LOST", "Anna")
+    alarms.alarm_starts_with_the_silence("SENSOR_LOST", "Anna", late="1.5")  # a monitor's call
+
+
+def test_an_alarm_ends_with_the_return_when_it_is_dated_15_s_after_the_first_reading_back(
+    system: FakeSystem,
+) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    alarms = AlarmLibrary()
+    _silent(system, "2026-12-15T10:00:25Z", "2026-12-15T10:00:41Z")  # 26 + 15
+    alarms.alarm_ends_with_the_return("SENSOR_LOST", "Anna")
+    _silent(system, "2026-12-15T10:00:25Z", "2026-12-15T10:00:37Z")  # too early
+    with pytest.raises(AssertionError, match=r"ended \d+\.\d s after her readings came back"):
+        alarms.alarm_ends_with_the_return("SENSOR_LOST", "Anna")
+    _silent(system, "2026-12-15T10:00:25Z", None)
+    with pytest.raises(AssertionError, match="has not ended"):
+        alarms.alarm_ends_with_the_return("SENSOR_LOST", "Anna")
+
+
+def test_an_alarm_with_no_reading_before_or_after_it_cannot_be_dated(system: FakeSystem) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    system.alarm_list = [_alarm(code="SENSOR_LOST", started_at="2026-12-15T10:00:25Z")]
+    system.stored["PR"] = [_at(30)]
+    with pytest.raises(AssertionError, match="no reading before"):
+        AlarmLibrary().alarm_starts_with_the_silence("SENSOR_LOST", "Anna")
+    system.stored["PR"] = [_at(5)]
+    system.alarm_list = [
+        _alarm(
+            code="SENSOR_LOST",
+            started_at="2026-12-15T10:00:25Z",
+            resolved_at="2026-12-15T10:00:41Z",
+        )
+    ]
+    with pytest.raises(AssertionError, match="no reading after"):
+        AlarmLibrary().alarm_ends_with_the_return("SENSOR_LOST", "Anna")
+
+
+def test_a_sensor_that_lost_power_may_miss_a_few_numbers_and_never_repeats_one(
+    system: FakeSystem,
+) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    ward = WardLibrary()
+    system.stored = {"PR": numbers(1, 3, 5), "SPO2": numbers(2, 4, 6)}
+    ward.at_most_readings_missing("0", "Anna")
+    system.stored = {"PR": numbers(1, 3, 7), "SPO2": numbers(2, 4, 6)}  # 5 never came
+    ward.at_most_readings_missing("1", "Anna")
+    with pytest.raises(AssertionError, match="1 numbers missing up to 7, at most 0"):
+        ward.at_most_readings_missing("0", "Anna")
+    system.stored = {"PR": numbers(1, 3, 3), "SPO2": numbers(2, 4, 6)}
+    with pytest.raises(AssertionError, match="a number twice"):
+        ward.at_most_readings_missing("5", "Anna")
+    system.stored = {}
+    with pytest.raises(AssertionError, match="nothing stored"):
+        ward.at_most_readings_missing("5", "Anna")

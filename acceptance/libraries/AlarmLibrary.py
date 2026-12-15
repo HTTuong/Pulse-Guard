@@ -57,6 +57,22 @@ def _when(wire_time: str) -> datetime:
     return datetime.fromisoformat(wire_time)
 
 
+SILENCE_SECONDS = 15.0  # REQ-ALM-05: how long a device sends nothing before it is lost, and how
+# long it sends again before it is back. Written here on purpose, not read from the product.
+EARLY_SECONDS = 0.5  # an alarm is dated by data, so it is exact; this is only rounding
+
+
+def _reading_times(patient: str) -> list[datetime]:
+    """When each stored reading of the patient was measured, all her sensors together."""
+    bed = state.bed_of(patient)
+    system = state.current()
+    return [
+        _when(item["measured_at"])
+        for parameter in ("PR", "SPO2", "RR")
+        for item in system.readings(bed, parameter)
+    ]
+
+
 @library(scope="GLOBAL", auto_keywords=False)
 class AlarmLibrary:
     # ---- the people of the ward -------------------------------------------------------------
@@ -140,6 +156,35 @@ class AlarmLibrary:
             cleared,
             state.limit("ALARM_TIMEOUT", 90),
             f"the condition of the {_code(code)} alarm of {patient} to clear",
+        )
+
+    @keyword("The ${code} Alarm Of ${patient} Should Start With The Silence")
+    def alarm_starts_with_the_silence(self, code: str, patient: str, late: str = "0.5") -> None:
+        """It is dated 15 s after the last reading that came before it (REQ-ALM-05), not when
+        someone looked. `late=` is how much later than that the dating may be (a monitor's last
+        call is not a reading)."""
+        started = _when(_the_alarm(patient, code)["started_at"])
+        before = [t for t in _reading_times(patient) if t <= started]
+        assert before, f"{patient} has no reading before the {_code(code)} alarm"
+        silence = (started - max(before)).total_seconds()
+        assert SILENCE_SECONDS - EARLY_SECONDS <= silence <= SILENCE_SECONDS + float(late), (
+            f"The {_code(code)} alarm of {patient} starts {silence:.1f} s after her last reading, "
+            f"not {SILENCE_SECONDS:g} s"
+        )
+
+    @keyword("The ${code} Alarm Of ${patient} Should End With The Return")
+    def alarm_ends_with_the_return(self, code: str, patient: str, late: str = "0.5") -> None:
+        """It ends 15 s after the first reading that came after the silence (REQ-ALM-05): 15 s
+        of continuous data, not 15 s after anyone looked."""
+        alarm = _the_alarm(patient, code)
+        assert alarm["resolved_at"], f"The {_code(code)} alarm of {patient} has not ended"
+        started, ended = _when(alarm["started_at"]), _when(alarm["resolved_at"])
+        after = [t for t in _reading_times(patient) if t > started]
+        assert after, f"{patient} has no reading after the {_code(code)} alarm started"
+        wait = (ended - min(after)).total_seconds()
+        assert SILENCE_SECONDS - EARLY_SECONDS <= wait <= SILENCE_SECONDS + float(late), (
+            f"The {_code(code)} alarm of {patient} ended {wait:.1f} s after her readings came "
+            f"back, not {SILENCE_SECONDS:g} s"
         )
 
     @keyword("Resolution Of The ${code} Alarm Of ${patient} Should Be ${resolution}")

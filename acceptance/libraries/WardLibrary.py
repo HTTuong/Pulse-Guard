@@ -90,6 +90,27 @@ class WardLibrary:
                 f"{serial} of {patient}: the stored numbers have a gap or a repeat: {numbers[:20]}"
             )
 
+    @keyword("At Most ${count} Readings Of ${patient} Should Be Missing")
+    def at_most_readings_missing(self, count: str, patient: str) -> None:
+        """For a sensor that lost power: the readings it had not yet had answered may be gone,
+        and no number is ever used twice (P-14). For every sensor of the patient, the numbers
+        stored are all different and at most `count` of those up to the last are missing."""
+        bed = state.bed_of(patient)
+        system = state.current()
+        stored: dict[str, list[int]] = {}
+        for parameter in ("PR", "SPO2", "RR"):
+            for item in system.readings(bed, parameter):
+                stored.setdefault(item["serial"], []).append(int(item["seq"]))
+        for serial in bed.sensors:
+            numbers = stored.get(serial, [])
+            assert numbers, f"{serial} of {patient}: nothing stored"
+            assert len(numbers) == len(set(numbers)), f"{serial} of {patient}: a number twice"
+            missing = max(numbers) - len(numbers)
+            assert missing <= int(count), (
+                f"{serial} of {patient}: {missing} numbers missing up to {max(numbers)}, "
+                f"at most {count} allowed"
+            )
+
     # ---- the beds, and who may be admitted --------------------------------------------------
 
     @keyword("The Bed Of ${patient} Should Be ${occupancy}")

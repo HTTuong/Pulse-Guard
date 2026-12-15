@@ -28,6 +28,7 @@ WardLibrary: what the staff of a ward do and see, in the words of the ward.
 | `${who} Should Not See ${patient}` | Her session and her readings are refused (403) and she is in none of the lists. |
 | `Admitting ${patient} Again Should Be Refused` | A patient has one open session at a time (REQ-SES-02), even if a free bed is offered. |
 | `Another Patient Should Be Refused The Bed Of ${patient}` | One bed holds one session (REQ-SES-01). |
+| `At Most ${count} Readings Of ${patient} Should Be Missing` | For a sensor that lost power: the readings it had not yet had answered may be gone, and no number is ever used twice (P-14). For every sensor of the patient, the numbers stored are all different and at most `count` of those up to the last are missing. |
 | `Every Reading Of ${patient} Should Be Measured During The Stay` | No reading dated before the admission or after the discharge is in the session: a reading belongs to the session its sensor was assigned to when it was measured, never to the next patient (REQ-MEA-06). |
 | `Every Reading Of ${patient} Should Come From Her Sensors` | Nothing in her session was measured by a device that is not hers (REQ-DEV-05). |
 | `No Reading Of ${patient} Should Be Lost` | Every sensor of the patient: its readings are stored once each and its numbers run from 1 to the last one with no gap. |
@@ -85,7 +86,9 @@ AlarmLibrary: the life of an alarm, and who may act on it.
 | `History Of The ${code} Alarm Of ${patient} Should Be Consistent` | The changes follow one another from the first (ACTIVE) to the alarm's state now; each step is an allowed one, has a time that does not go back and a reason, and only an acknowledgement by a person names a user. |
 | `Resolution Of The ${code} Alarm Of ${patient} Should Be ${resolution}` | Why it ended: ACKNOWLEDGED_AFTER_CLEAR, AUTO_RESOLVED, DATA_BACK, DISCHARGED or DEVICE_UNASSIGNED. |
 | `The ${code} Alarm Of ${patient} Should Be ${condition}` | ACTIVE, ACKNOWLEDGED or RESOLVED. Waits, as the readings decide when a condition clears. |
+| `The ${code} Alarm Of ${patient} Should End With The Return` | It ends 15 s after the first reading that came after the silence (REQ-ALM-05): 15 s of continuous data, not 15 s after anyone looked. |
 | `The ${code} Alarm Of ${patient} Should Have Cleared` | The readings are back in range. A high alarm stays ACTIVE until a person says they saw it (it latches, REQ-ALM-04); a medium one resolves by itself. |
+| `The ${code} Alarm Of ${patient} Should Start With The Silence` | It is dated 15 s after the last reading that came before it (REQ-ALM-05), not when someone looked. `late=` is how much later than that the dating may be (a monitor's last call is not a reading). |
 | `The ${code} Alarm Of ${patient} Was Acknowledged By ${who}` | The alarm and its history name the person who acknowledged it. |
 | `The Ward Has A Physician` | An admin makes a physician who works on unit W1, the unit of the patients. |
 
