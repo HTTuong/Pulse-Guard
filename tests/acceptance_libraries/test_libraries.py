@@ -21,13 +21,14 @@ from robot.api import TestSuite as RobotSuite  # not `TestSuite`: pytest would c
 from acceptance.libraries import state, words
 from acceptance.libraries.AlarmLibrary import AlarmLibrary, _person, history_problems
 from acceptance.libraries.DeviceLibrary import DeviceLibrary
+from acceptance.libraries.FaultLibrary import FaultLibrary
 from acceptance.libraries.MonitorLibrary import MonitorLibrary
 from acceptance.libraries.WardLibrary import WardLibrary
 from tests.system.harness import Bed
 
 pytestmark = pytest.mark.meta
 ROOT = Path(__file__).resolve().parents[2]
-LIBRARIES = (WardLibrary, DeviceLibrary, MonitorLibrary, AlarmLibrary)
+LIBRARIES = (WardLibrary, DeviceLibrary, MonitorLibrary, AlarmLibrary, FaultLibrary)
 
 
 class FakeProcess:
@@ -426,6 +427,7 @@ def test_every_library_has_keywords_and_every_keyword_says_in_its_documentation_
         "DeviceLibrary",
         "MonitorLibrary",
         "AlarmLibrary",
+        "FaultLibrary",
     }
     for library in LIBRARIES:
         for name in dir(library):
@@ -495,6 +497,7 @@ def test_a_suite_with_every_keyword_resolves_in_a_dry_run() -> None:
     suite.resource.imports.library("acceptance.libraries.DeviceLibrary")
     suite.resource.imports.library("acceptance.libraries.MonitorLibrary")
     suite.resource.imports.library("acceptance.libraries.AlarmLibrary")
+    suite.resource.imports.library("acceptance.libraries.FaultLibrary")
     case = suite.tests.create("Every keyword")
     for _, name in keyword_names():
         case.body.create_keyword(name=re.sub(r"\$\{\w+\}", "Anna", name))

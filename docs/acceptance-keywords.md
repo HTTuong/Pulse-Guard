@@ -88,3 +88,23 @@ AlarmLibrary: the life of an alarm, and who may act on it.
 | `The ${code} Alarm Of ${patient} Should Have Cleared` | The readings are back in range. A high alarm stays ACTIVE until a person says they saw it (it latches, REQ-ALM-04); a medium one resolves by itself. |
 | `The ${code} Alarm Of ${patient} Was Acknowledged By ${who}` | The alarm and its history name the person who acknowledged it. |
 | `The Ward Has A Physician` | An admin makes a physician who works on unit W1, the unit of the patients. |
+
+## FaultLibrary
+
+FaultLibrary: the network between the devices and the backend, broken on purpose (23/01).
+
+| Keyword | What it does |
+|---|---|
+| `${which} Link Of ${patient} Lags ${ms} Ms For ${seconds} Seconds` | What the receiver says back arrives late; what the sender says is not slowed. |
+| `Some Readings Of ${patient} Are Already Stored` | The path works before anything is broken: at least three pulse readings are stored. |
+| `The ${which} Link Of ${patient} Goes Silent For ${seconds} Seconds` | The connection stays open and nothing gets through in either direction. |
+| `The ${which} Link Of ${patient} Is Cut For ${seconds} Seconds` | Every connection on the link is closed and a new one is refused, then it works again on the same address, as when a cable is pulled and put back. |
+| `The Backend Answers To ${patient} Break Off For ${seconds} Seconds` | The backend gets and stores each batch, but its answer is closed after 50 bytes: the monitor cannot tell the batch was stored, as when an answer is lost on the way back. |
+| `The Monitor Of ${patient} Should Have Been Told Of Duplicates` | The backend answered 'duplicate' for readings it already had: the batch was sent again after its first answer was lost. |
+| `The Monitor Of ${patient} Should Have Kept Its Readings` | A forward failed, the monitor waited, and a later one got through. |
+| `The Network Of ${patient} Can Be Disturbed` | Puts Toxiproxy on the sensor link and the backend link of her bed. It comes before the monitor is switched on, because the monitor is told the proxy's address when it starts. |
+| `The Readings Of ${patient} Should Be In Measured Order` | For each sensor, a higher number was measured at a later or equal time. |
+| `The Sensor Of ${patient} Should Have Dropped No Reading` | After it ended: its outbox never overflowed, so it kept all it had not been answered. |
+| `The Sensor Of ${patient} Should Have Reconnected` | It lost its connection, waited, and connected again: the simulator logged both. |
+| `The Sensor Of ${patient} Should Have Sent Readings Again` | After it ended: it sent at least one reading a second time, because no answer came in time or the connection was lost with answers owed. |
+| `The Sensor Of ${patient} Should Not Have Sent Readings Again` | After it ended: every reading went once, because every answer came in time. |

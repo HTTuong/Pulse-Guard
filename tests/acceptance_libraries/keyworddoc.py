@@ -8,12 +8,13 @@ from pathlib import Path
 
 from acceptance.libraries.AlarmLibrary import AlarmLibrary
 from acceptance.libraries.DeviceLibrary import DeviceLibrary
+from acceptance.libraries.FaultLibrary import FaultLibrary
 from acceptance.libraries.MonitorLibrary import MonitorLibrary
 from acceptance.libraries.Platform import Platform
 from acceptance.libraries.WardLibrary import WardLibrary
 
 DOC = Path(__file__).resolve().parents[2] / "docs" / "acceptance-keywords.md"
-LIBRARIES = (Platform, WardLibrary, DeviceLibrary, MonitorLibrary, AlarmLibrary)
+LIBRARIES = (Platform, WardLibrary, DeviceLibrary, MonitorLibrary, AlarmLibrary, FaultLibrary)
 HEAD = (
     "# Keywords of the acceptance suites\n\n"
     "Written from the libraries in `acceptance/libraries/` "

@@ -104,3 +104,13 @@ def test_the_adr_has_the_parts_of_a_decision_record() -> None:
 def test_the_document_does_not_promise_what_the_tool_cannot_do() -> None:
     assert "cannot drop" in MODEL and "single packets" in MODEL
     assert "netem" in MODEL  # says why packet loss below TCP is not injected
+
+
+def test_every_row_with_a_suite_is_named_in_a_test_case_of_that_suite() -> None:
+    """The row says FI-03 is tested by suite 06; the test case must say it is FI-03."""
+    for row in rows():
+        named = re.search(r"`(0\d_[a-z_]+)`", row[6])
+        if not named or "(planned)" in row[6]:
+            continue
+        suite = (ROOT / "acceptance" / "suites" / f"{named.group(1)}.robot").read_text("utf-8")
+        assert f"{row[0]}." in suite, (row[0], named.group(1))
