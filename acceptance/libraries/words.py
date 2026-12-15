@@ -7,8 +7,13 @@ from tests.system.harness import System
 
 PULSE_OXIMETER = "PULSE_OXIMETER"
 RESPIRATION = "RESPIRATION"
+UNASSIGNED = "UNASSIGNED"  # a sensor registered for nobody: not a device kind, a role in a test
 STATES = ("CONNECTED", "LOST", "UNKNOWN")
-_LABELS = {PULSE_OXIMETER: "pulse oximeter", RESPIRATION: "respiration sensor"}
+_LABELS = {
+    PULSE_OXIMETER: "pulse oximeter",
+    RESPIRATION: "respiration sensor",
+    UNASSIGNED: "unassigned sensor",
+}
 
 
 def label(kind: str) -> str:

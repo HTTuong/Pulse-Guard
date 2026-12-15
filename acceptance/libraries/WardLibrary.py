@@ -4,6 +4,8 @@ The keywords here are the nurse's: admit a patient with devices, discharge, look
 the devices and the stored readings. Nothing in a keyword name is a URL or an HTTP verb.
 """
 
+from typing import Any
+
 from robot.api.deco import keyword, library
 
 from acceptance.libraries import state, words
@@ -19,8 +21,10 @@ class WardLibrary:
         number = state.next_number()
         kinds = words.sensor_kinds(sensors)
         serials = {words.serial_for(number, kind): kind for kind in kinds.values()}
-        bed = state.current().equipped_bed(number, serials, given_name=patient)
-        state.remember(patient, bed)
+        system = state.current()
+        bed = system.equipped_bed(number, serials, given_name=patient)
+        bed_id = system.call("nurse", "GET", f"/sessions/{bed.session_id}").json()["bed_id"]
+        state.remember(patient, bed, bed_id)
 
     @keyword("The Nurse Discharges ${patient}")
     def the_nurse_discharges(self, patient: str) -> None:
@@ -81,3 +85,103 @@ class WardLibrary:
             assert numbers == list(range(1, len(numbers) + 1)), (
                 f"{serial} of {patient}: the stored numbers have a gap or a repeat: {numbers[:20]}"
             )
+
+    # ---- the beds, and who may be admitted --------------------------------------------------
+
+    @keyword("The Bed Of ${patient} Should Be ${occupancy}")
+    def the_bed_should_be(self, patient: str, occupancy: str) -> None:
+        """FREE or OCCUPIED, as the nurse sees it when she looks for a bed in the unit."""
+        wanted = occupancy.strip().upper()
+        if wanted not in ("FREE", "OCCUPIED"):
+            raise AssertionError(f"'{occupancy}': write FREE or OCCUPIED")
+        bed_id = state.bed_id_of(patient)
+        units = state.current().call("nurse", "GET", "/units").json()
+        beds = {b["id"]: b for unit in units for b in unit["beds"]}
+        got = "OCCUPIED" if beds[bed_id]["occupied"] else "FREE"
+        label = beds[bed_id]["label"]
+        assert got == wanted, f"The bed of {patient} ({label}) is {got}, not {wanted}"
+
+    def _refused(self, body: dict[str, str], code: str, what: str) -> None:
+        answer = state.current().call("nurse", "POST", "/sessions", body, expect=None)
+        assert answer.status_code == 409, f"{what} should be refused, but: {answer.status_code}"
+        got = answer.json()["code"]
+        assert got == code, f"{what}: refused as {got}, not {code}"
+
+    @keyword("Admitting ${patient} Again Should Be Refused")
+    def admitting_again_should_be_refused(self, patient: str) -> None:
+        """A patient has one open session at a time (REQ-SES-02), even if a free bed is offered."""
+        system = state.current()
+        session = system.call("nurse", "GET", f"/sessions/{state.bed_of(patient).session_id}")
+        self._refused(
+            {"patient_id": session.json()["patient"]["id"], "bed_id": system.free_bed()},
+            "PATIENT_HAS_OPEN_SESSION",
+            f"Admitting {patient} again",
+        )
+
+    @keyword("Another Patient Should Be Refused The Bed Of ${patient}")
+    def admitting_to_an_occupied_bed_should_be_refused(self, patient: str) -> None:
+        """One bed holds one session (REQ-SES-01)."""
+        newcomer = state.current().call("nurse", "POST", "/patients", {
+            "mrn": "TEST-9001", "given_name": "Newcomer", "family_name": "Patient 9001",
+        }, 201).json()  # fmt: skip
+        self._refused(
+            {"patient_id": newcomer["id"], "bed_id": state.bed_id_of(patient)},
+            "BED_OCCUPIED",
+            f"Admitting another patient to the bed of {patient}",
+        )
+
+    # ---- the central view -------------------------------------------------------------------
+
+    def _on_view(self, patient: str) -> dict[str, Any] | None:
+        bed = state.bed_of(patient)
+        sessions = state.current().call("nurse", "GET", "/overview").json()["sessions"]
+        return next((s for s in sessions if s["session_id"] == bed.session_id), None)
+
+    def _vital(self, patient: str, parameter: str) -> dict[str, Any]:
+        session = self._on_view(patient)
+        vitals: dict[str, dict[str, Any]] = {
+            v["parameter"]: v for v in (session["vitals"] if session else [])
+        }
+        return vitals.get(parameter, {})
+
+    @keyword("${patient} Should Be On The Central View")
+    def should_be_on_the_central_view(self, patient: str) -> None:
+        """The central view lists the open sessions of the nurse's unit (REQ-VIEW-01)."""
+        assert self._on_view(patient) is not None, f"{patient} is not on the central view"
+
+    @keyword("${patient} Should Not Be On The Central View")
+    def should_not_be_on_the_central_view(self, patient: str) -> None:
+        """A closed session is not shown as current (REQ-SES-03)."""
+        assert self._on_view(patient) is None, f"{patient} is still on the central view"
+
+    @keyword("The View Shows ${parameter} Of ${patient} Between ${low} And ${high}")
+    def the_central_view_should_show(
+        self, parameter: str, patient: str, low: str, high: str
+    ) -> None:
+        """Waits for a current value (not stale) of PR, SPO2 or RR, then checks its range."""
+        wanted = parameter.upper()
+
+        def current() -> tuple[bool, object]:
+            shown = self._vital(patient, wanted)
+            return shown.get("value") is not None and not shown.get("stale", True), shown
+
+        what = f"a current {wanted} of {patient} on the central view"
+        words.wait_for(current, state.limit("SHOWN_TIMEOUT", 15), what)
+        value = float(self._vital(patient, wanted)["value"])
+        assert float(low) <= value <= float(high), (
+            f"{wanted} of {patient}: {value}, not {low}-{high}"
+        )
+
+    @keyword("Every Reading Of ${patient} Should Come From Her Sensors")
+    def every_reading_should_come_from_her_own_sensors(self, patient: str) -> None:
+        """Nothing in her session was measured by a device that is not hers (REQ-DEV-05)."""
+        bed = state.bed_of(patient)
+        system = state.current()
+        senders = {
+            item["serial"]
+            for parameter in ("PR", "SPO2", "RR")
+            for item in system.readings(bed, parameter)
+        }
+        assert senders, f"Nothing is stored for {patient}"
+        others = sorted(senders - set(bed.sensors))
+        assert not others, f"Readings of {patient} from sensors that are not hers: {others}"

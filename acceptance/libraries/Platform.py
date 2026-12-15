@@ -18,8 +18,17 @@ from tests.system.harness import System
 
 @library(scope="GLOBAL", auto_keywords=False)
 class Platform:
+    ROBOT_LISTENER_API_VERSION = 3
+
     def __init__(self) -> None:
         self._workdir: tempfile.TemporaryDirectory[str] | None = None
+        self.ROBOT_LIBRARY_LISTENER = self  # Robot calls start_test and end_test below
+
+    def start_test(self, data: object, result: object) -> None:
+        state.begin_test()
+
+    def end_test(self, data: object, result: object) -> None:
+        state.end_test()
 
     @keyword("Start PulseGuard")
     def start_pulseguard(self, admin_url: str) -> None:

@@ -38,6 +38,8 @@ Four libraries, all in the words of the ward ([`docs/acceptance-keywords.md`](..
 
 A patient is named in the test and the libraries find her bed, devices and processes by that name (`libraries/state.py`). A keyword name never has a URL, a verb of HTTP or an id in it. The libraries are tested without a process, with a fake system in place of the real one (`tests/acceptance_libraries/`).
 
+**One database per suite, one ward per test.** A suite starts the system once, so the tests of a suite share its database. Each test starts with an empty list of names (`Anna` is free again, and is a new patient), and when it ends the simulators and monitors it started are stopped. The numbers of serials, MRNs and monitors never go back inside a suite, so two tests cannot register the same device. The patients a test leaves in their beds stay in the database; unit W1 has 12 beds, so a suite can leave at most 12 patients in them; a test that admits more discharges its patients.
+
 ## Rules for a suite
 
 - It starts with `Resource    ../resources/common.resource` and uses `Suite Setup    Start The System For This Suite`.

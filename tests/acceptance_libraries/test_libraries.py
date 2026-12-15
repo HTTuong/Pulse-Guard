@@ -32,6 +32,7 @@ LIBRARIES = (WardLibrary, DeviceLibrary, MonitorLibrary)
 class FakeProcess:
     def __init__(self, name: str) -> None:
         self.name, self.started, self.killed, self.stopped, self.code = name, False, False, False, 0
+        self.events: list[tuple[str, dict[str, Any]]] = []
 
     def start(self) -> "FakeProcess":
         self.started = True
@@ -48,6 +49,13 @@ class FakeProcess:
 
     def tail(self) -> str:
         return f"last words of {self.name}"
+
+    def logged(self, event: str, **fields: Any) -> list[dict[str, Any]]:
+        return [
+            {"event": name, **have}
+            for name, have in self.events
+            if name == event and all(have.get(k) == v for k, v in fields.items())
+        ]
 
 
 @dataclass
@@ -84,6 +92,10 @@ class FakeSystem:
         self.started.append((bed.session_id, serial, scenario, seconds))
         return self.processes.setdefault(f"sensor-{serial}", FakeProcess(f"sensor-{serial}"))
 
+    def register(self, serial: str, kind: str) -> dict[str, Any]:
+        self.states.setdefault(serial, "AVAILABLE/UNKNOWN")
+        return {"id": f"id-{serial}", "serial": serial, "credential": "credential"}
+
     def monitor(self, bed: Bed) -> FakeProcess:
         return self.processes.setdefault(f"monitor-{bed.monitor}", FakeProcess(bed.monitor))
 
@@ -94,6 +106,9 @@ class FakeSystem:
                 {"id": f"id-{s}", "serial": s, "status": st.split("/")[0],
                  "connection": {"state": st.split("/")[-1]}} for s, st in self.states.items()
             ]})  # fmt: skip
+        if path.startswith("/sessions/") and path not in self.answers:
+            number = path.rsplit("-", 1)[-1]
+            return FakeAnswer({"status": "OPEN", "bed_id": f"bed-{number}", "patient": {"id": "p"}})
         return FakeAnswer(self.answers[path])
 
     def readings(self, bed: Bed, parameter: str, minutes: int = 15) -> list[dict[str, Any]]:
@@ -148,6 +163,79 @@ def test_a_name_is_used_once_and_an_unknown_name_lists_who_is_there(system: Fake
         WardLibrary().is_admitted_with("ANNA", "A Pulse Oximeter")
     with pytest.raises(AssertionError, match=r"no patient called Cleo\. Admitted so far: Anna"):
         state.bed_of("Cleo")
+
+
+def test_a_new_test_makes_a_name_free_again_but_the_numbers_of_the_suite_go_on(
+    system: FakeSystem,
+) -> None:
+    """The database lives as long as the suite: two tests may not register one serial number."""
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    state.end_test()
+    state.begin_test()
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")  # the same name, a new patient
+    first, second = system.beds
+    assert first.sensors == {"SN-PO-0001": "PULSE_OXIMETER"}
+    assert second.sensors == {"SN-PO-0002": "PULSE_OXIMETER"}
+    assert state.bed_of("Anna") is second  # and only the new one is known
+
+
+def test_the_end_of_a_test_stops_what_the_test_started_and_nothing_older(
+    system: FakeSystem,
+) -> None:
+    older = system.processes["monitor-SN-PM-0000"] = FakeProcess("older")
+    state.begin_test()
+    newer = system.processes["sensor-SN-PO-0001"] = FakeProcess("newer")
+    state.end_test()
+    assert newer.killed and not older.killed
+
+
+def test_the_end_of_a_test_without_a_system_does_nothing() -> None:
+    state.stop()
+    state.end_test()  # a listener must not fail a run that never started
+
+
+def _stray_sensor(system: FakeSystem, events: list[tuple[str, dict[str, Any]]]) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    DeviceLibrary().an_unassigned_sensor_measures("Anna")
+    process = next(p for name, p in system.processes.items() if "9" in name.split("-")[-1])
+    process.events = events
+    process.code = 0
+
+
+@pytest.fixture
+def quick_hold(monkeypatch: pytest.MonkeyPatch) -> None:
+    from acceptance.libraries import DeviceLibrary as device_module
+
+    monkeypatch.setattr(device_module, "_HOLD_SECONDS", 0.01)
+
+
+def test_an_unassigned_sensor_passes_when_the_monitor_said_not_paired_and_never_paired_it(
+    system: FakeSystem, quick_hold: None
+) -> None:
+    _stray_sensor(system, [("hello_acked", {}), ("error_from_monitor", {"code": "NOT_PAIRED"})])
+    DeviceLibrary().the_unassigned_sensor_should_not_be_paired("Anna")
+
+
+@pytest.mark.parametrize(
+    ("events", "complaint"),
+    [
+        ([], "answer the unassigned sensor"),
+        ([("hello_acked", {})], "did not say NOT_PAIRED"),
+        (
+            [("hello_acked", {}), ("error_from_monitor", {"code": "NOT_PAIRED"}), ("paired", {})],
+            "paired an unassigned sensor",
+        ),
+    ],
+)
+def test_an_unassigned_sensor_fails_for_each_way_it_can_go_wrong(
+    system: FakeSystem,
+    quick_hold: None,
+    events: list[tuple[str, dict[str, Any]]],
+    complaint: str,
+) -> None:
+    _stray_sensor(system, events)
+    with pytest.raises(AssertionError, match=complaint):
+        DeviceLibrary().the_unassigned_sensor_should_not_be_paired("Anna")
 
 
 def test_a_keyword_before_the_suite_setup_says_what_is_missing() -> None:
@@ -367,9 +455,6 @@ def test_the_keywords_no_suite_uses_yet_are_listed_and_the_list_only_gets_shorte
 
 # Written in 17/01 for the suites of 18/01 to 20/01. Each lesson takes its keywords off this list.
 NOT_USED_YET: set[str] = {
-    "The Nurse Discharges ${patient}",
-    "The Session Of ${patient} Should Be ${status}",
-    "The Devices Of ${patient} Should Be ${status}",
     "Start The Respiration Sensor Of ${patient} With Scenario ${scenario}",
     "The Respiration Sensor Of ${patient} Should Be Shown As ${state}",
     "The Patient Monitor Of ${patient} Is Switched Off",

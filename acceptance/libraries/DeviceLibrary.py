@@ -4,9 +4,15 @@
 for the length of the scenario and sends its readings to Anna's patient monitor.
 """
 
+import contextlib
+import subprocess
+from dataclasses import replace
+
 from robot.api.deco import keyword, library
 
 from acceptance.libraries import state, words
+
+_HOLD_SECONDS = 12  # as long as the paired sensor of the same test measures
 
 
 def _kind(patient: str, wanted: str) -> str:
@@ -82,3 +88,64 @@ class DeviceLibrary:
     def the_sensor_loses_power(self, patient: str) -> None:
         """Kills the pulse oximeter's process with no cleanup, as when a battery dies."""
         state.sensor_of(patient, words.PULSE_OXIMETER).kill()
+
+    # ---- pairing: only a sensor assigned to the patient is taken ----------------------------
+
+    @keyword("The Sensor Of ${patient} Should Be Paired With Her Monitor")
+    def the_sensor_should_be_paired(self, patient: str) -> None:
+        """The monitor told the sensor it is paired (the simulator logs `paired`)."""
+        process = state.sensor_of(patient, words.PULSE_OXIMETER)
+        words.wait_for(
+            lambda: (bool(process.logged("paired")), "no pairing yet"),
+            state.limit("SHOWN_TIMEOUT", 15),
+            f"the sensor of {patient} to be paired",
+        )
+
+    @keyword("An Unassigned Sensor Measures Next To ${patient}")
+    def an_unassigned_sensor_measures(
+        self, patient: str, scenario: str = "normal", seconds: int | str | None = None
+    ) -> None:
+        """A technician registers a pulse oximeter that is assigned to nobody, and it connects to
+        the patient's monitor and measures, as a sensor from the next bed would."""
+        bed = state.bed_of(patient)
+        system = state.current()
+        serial = f"SN-PO-9{len(bed.sensors):03d}"
+        system.register(serial, words.PULSE_OXIMETER)
+        stray = replace(bed, sensors={**bed.sensors, serial: words.PULSE_OXIMETER})
+        process = system.sensor(stray, serial, scenario, words.seconds_for(scenario, seconds))
+        process.start()
+        state.remember_sensor(patient, words.UNASSIGNED, process)
+        state.remember_unassigned(patient, serial)
+
+    @keyword("The Unassigned Sensor Next To ${patient} Should Not Be Paired")
+    def the_unassigned_sensor_should_not_be_paired(self, patient: str) -> None:
+        """It reached the monitor (its HELLO was answered), the monitor told it NOT_PAIRED, and it
+        was given the time a paired sensor needs for its readings without being paired. Such a
+        sensor does not measure, so it never ends by itself: it is watched, not awaited."""
+        process = state.sensor_of(patient, words.UNASSIGNED)
+        words.wait_for(
+            lambda: (bool(process.logged("hello_acked")), "the monitor has not answered yet"),
+            state.limit("SHOWN_TIMEOUT", 15),
+            f"the monitor of {patient} to answer the unassigned sensor",
+        )
+        with contextlib.suppress(subprocess.TimeoutExpired):  # still waiting for a PAIR: expected
+            process.wait(timeout=_HOLD_SECONDS)
+        assert process.logged("error_from_monitor", code="NOT_PAIRED"), (
+            f"The monitor did not say NOT_PAIRED to it:\n{process.tail()}"
+        )
+        assert not process.logged("paired"), (
+            f"The monitor paired an unassigned sensor:\n{process.tail()}"
+        )
+
+    @keyword("The Unassigned Sensor Next To ${patient} Should Be ${connection}")
+    def the_unassigned_sensor_should_be_shown_as(self, patient: str, connection: str) -> None:
+        """What the device list says of it: never reported (UNKNOWN), since nothing it sent was
+        taken."""
+        wanted = words.wanted_state(connection)
+        serial = state.unassigned_serial(patient)
+        system = state.current()
+        words.wait_for(
+            lambda: words.is_shown_as(system, serial, wanted),
+            state.limit("SHOWN_TIMEOUT", 15),
+            f"the unassigned sensor next to {patient} to be shown as {wanted}",
+        )
