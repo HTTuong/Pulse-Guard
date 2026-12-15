@@ -60,4 +60,4 @@ Every test says what it checks with `@pytest.mark.rule("REQ-...")`, or `@pytest.
 
 Every API answer in the tests is also checked against `docs/openapi.yaml` (`tests/contract.py`); a mismatch fails the test. To list every mismatch in one run instead of stopping at the first: `PULSEGUARD_CONTRACT_LOG=contract.log pytest`.
 
-System tests start the backend, patient monitors and simulated sensors as real processes and take about 5 minutes: `PULSEGUARD_SYSTEM_TESTS=1 pytest tests/system`. Without the flag they are skipped. See [`docs/system-test/`](docs/system-test/).
+System tests start the backend, patient monitors and simulated sensors as real processes and take about 5 minutes: `PULSEGUARD_SYSTEM_TESTS=1 pytest tests/system`. Without the flag they are skipped. See [`docs/system-test/`](docs/system-test/). The acceptance suites in Robot Framework (a nurse admits, a sensor measures, an alarm rises) are in [`acceptance/`](acceptance/README.md); the line between them and pytest is [ADR-003](docs/adr/ADR-003-pytest-and-robot-framework.md).

@@ -1,0 +1,5 @@
+# Run from the repository root:  robot -A acceptance/robot.args acceptance/suites
+# Add --variable or the environment variable PULSEGUARD_ENV=ci to change the settings (variables/).
+--pythonpath .
+--outputdir reports/robot
+--loglevel INFO

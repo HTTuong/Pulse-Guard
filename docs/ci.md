@@ -6,7 +6,7 @@
 |---|---|---|---|
 | `lint` | push, pull request, night, on request | `ruff check .`, `ruff format --check .`, `mypy` on Python 3.12 | 1 min |
 | `test` | push, pull request, night, on request | `pytest -q` on Python 3.12 and 3.13, with PostgreSQL 17 as a service; keeps `reports/junit.xml` | 4 min |
-| `system` | **night (03:41 UTC) and on request only** | `PULSEGUARD_SYSTEM_TESTS=1 pytest tests/system -q`: the real backend, monitors and sensors as processes; keeps `reports/junit.xml` | 6 min |
+| `system` | **night (03:41 UTC) and on request only** | `PULSEGUARD_SYSTEM_TESTS=1 pytest tests/system -q`, then the Robot acceptance suites (`robot -A acceptance/robot.args acceptance/suites`, `PULSEGUARD_ENV=ci`): the real backend, monitors and sensors as processes; keeps `reports/junit.xml` and `reports/robot/` | 6 min, and the suites on top (d268) |
 
 On request: Actions tab, CI, Run workflow.
 
@@ -18,7 +18,8 @@ On request: Actions tab, CI, Run workflow.
 - **Read-only token, a time limit on every job, a new push cancels the run before it.** No secrets are used or needed: all data is synthetic and the database password is that of a throw-away container.
 - **Actions are pinned to a major version** (`@v4`, `@v5`), not to a commit. That is a choice for a practice project; for a real one the commit hash is the safe pin.
 - **The JUnit report is kept** (d261). pytest writes `reports/junit.xml` on every run; the two test jobs upload it as an artifact (`junit-python-3.12`, `junit-python-3.13`, `junit-system`, 14 days) after the tests, also when one fails, and fail if the file is missing. Each case has the property `rules` with its requirement ids ([`traceability.md`](traceability.md)).
-- **A test reads the workflow** (`tests/test_ci_config.py`, 13 tests): the three jobs and their triggers, the commands against the README, the Python floor against `pyproject.toml`, the database against `docker-compose.yml`, the system tests only at night, pinned actions, read-only permissions, time limits. 15 changes to the file were tried one at a time, and each fails a test.
+- **The acceptance suites** (d268) run in the same night job, after the system tests, with the wider limits of `acceptance/variables/ci.py`. `reports/robot/` (`output.xml`, `log.html`, `report.html`) is kept like the JUnit report. On every push only their shape is checked, without starting a process (`tests/test_acceptance_layout.py`: a Robot dry run resolves every keyword, every test case has a requirement tag that exists). The job's limit is 45 minutes.
+- **A test reads the workflow** (`tests/test_ci_config.py`, 14 tests): the three jobs and their triggers, the commands against the README, the Python floor against `pyproject.toml`, the database against `docker-compose.yml`, the system tests only at night, pinned actions, read-only permissions, time limits. 15 changes to the file were tried one at a time, and each fails a test.
 
 ## Run it the way CI does
 

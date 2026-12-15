@@ -75,10 +75,10 @@ jobs:
           retention-days: 14
 
   system:
-    name: System tests
+    name: System and acceptance tests
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:17
@@ -103,10 +103,20 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: pip install -e ".[dev]"
       - run: pytest tests/system -q
+      - run: robot -A acceptance/robot.args acceptance/suites
+        env:
+          PULSEGUARD_ENV: ci
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: junit-system
           path: reports/junit.xml
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: robot-acceptance
+          path: reports/robot
           if-no-files-found: error
           retention-days: 14

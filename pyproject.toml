@@ -31,6 +31,7 @@ dev = [
   "openapi-spec-validator==0.9.0",
   "types-jsonschema==4.25.1.20250822",
   "hypothesis==6.173.3",  # property tests (d264)
+  "robotframework==7.5.1",  # acceptance suites (d268)
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -44,13 +45,14 @@ target-version = "py312"
 select = ["E", "F", "I", "B", "UP", "SIM", "S", "DTZ"]
 # DTZ: no naive datetimes anywhere (R-ORD-03). S: security checks; asserts are fine in tests.
 [tool.ruff.lint.per-file-ignores]
+"acceptance/**" = ["S101"]  # Robot reports an AssertionError as the failure of the keyword, with its message
 "tests/**" = ["S101", "S105", "S106", "S311"]  # fake secrets, passwords and seeded random data are the point of the tests
 "src/pulseguard/simulator/**" = ["S311"]  # seeded random numbers are the point of a simulator, not a secret
 
 [tool.mypy]
 strict = true
 python_version = "3.12"
-files = ["src", "tests", "migrations", "labs"]
+files = ["src", "tests", "migrations", "labs", "acceptance"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

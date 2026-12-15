@@ -1,0 +1,35 @@
+# Acceptance suites (Robot Framework)
+
+The stories of PulseGuard, told with real processes and read like a script. The line between
+these and the pytest tests is [ADR-003](../docs/adr/ADR-003-pytest-and-robot-framework.md).
+
+```
+acceptance/
+  robot.args        options for every run (python path, output folder)
+  resources/        what suites share: settings, libraries, setup and teardown (common.resource)
+  libraries/        Python keyword libraries; one `state.py` they share; they call tests/system/harness.py
+  variables/        settings by environment: local.py (default) and ci.py, same names
+  suites/           the .robot files, numbered in the order they are worth reading
+```
+
+## Run
+
+Needs a PostgreSQL server and a user who may create databases. From the repository root:
+
+```bash
+pip install -e ".[dev]"
+export PULSEGUARD_TEST_ADMIN_URL=postgresql+psycopg://postgres:postgres@127.0.0.1:5432/postgres
+robot -A acceptance/robot.args acceptance/suites                       # everything
+robot -A acceptance/robot.args --include REQ-ALM-03 acceptance/suites  # one requirement
+robot -A acceptance/robot.args --dryrun acceptance/suites              # no processes: only checks that every keyword exists
+PULSEGUARD_ENV=ci robot -A acceptance/robot.args acceptance/suites     # the wider limits of the night run
+```
+
+The reports are in `reports/robot/` (`log.html` has the last lines of every process for a failed test).
+
+## Rules for a suite
+
+- It starts with `Resource    ../resources/common.resource` and uses `Suite Setup    Start The System For This Suite`.
+- Every test case has `[Documentation]` and `[Tags]` with at least one requirement id of `docs/prd.md` (or `meta` for the system itself).
+- Waiting is on a signal, never a fixed `Sleep`.
+- Data is generated; the names are made up (REQ-NFR-04).

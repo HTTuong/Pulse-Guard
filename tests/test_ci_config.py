@@ -105,7 +105,8 @@ def test_the_system_tests_run_only_at_night_or_when_asked_and_no_other_job_start
     assert "schedule" in condition and "workflow_dispatch" in condition
     assert "push" not in condition and "pull_request" not in condition
     assert jobs()["system"]["env"]["PULSEGUARD_SYSTEM_TESTS"] == "1"
-    assert commands("system")[-1] == "pytest tests/system -q"
+    assert commands("system")[-2] == "pytest tests/system -q"
+    assert commands("system")[-1] == "robot -A acceptance/robot.args acceptance/suites"
     assert "PULSEGUARD_SYSTEM_TESTS" not in jobs()["test"]["env"]
     assert commands("test")[-1] == "pytest -q"  # everything, not a chosen part of it
 
@@ -124,7 +125,7 @@ def test_the_workflow_can_only_read_the_repository_and_no_job_asks_for_more() ->
 
 def test_every_job_has_a_time_limit_so_a_hung_test_cannot_run_for_six_hours() -> None:
     for name, job in jobs().items():
-        assert 1 <= job["timeout-minutes"] <= 30, name
+        assert 1 <= job["timeout-minutes"] <= 45, name
 
 
 def test_a_new_push_to_the_same_branch_cancels_the_run_before_it() -> None:
@@ -142,7 +143,12 @@ def test_a_job_that_runs_tests_keeps_the_junit_report_even_when_a_test_fails(job
     assert "--junitxml=reports/junit.xml" in options["addopts"]
     # xunit2 drops the properties (and warns on every test); xunit1 keeps them
     assert options["junit_family"] == "xunit1"
-    uploads = [s for s in jobs()[job]["steps"] if s.get("uses", "").startswith("actions/upload-")]
+    uploads = [
+        s
+        for s in jobs()[job]["steps"]
+        if s.get("uses", "").startswith("actions/upload-")
+        and s["with"]["path"] == "reports/junit.xml"
+    ]
     assert len(uploads) == 1
     upload = uploads[0]
     assert upload["if"] == "always()"
@@ -150,3 +156,14 @@ def test_a_job_that_runs_tests_keeps_the_junit_report_even_when_a_test_fails(job
     assert upload["with"]["if-no-files-found"] == "error"
     steps = jobs()[job]["steps"]
     assert steps.index(upload) > max(i for i, s in enumerate(steps) if "pytest" in s.get("run", ""))
+
+
+def test_the_acceptance_suites_run_in_the_system_job_with_ci_settings_and_keep_the_report() -> None:
+    step = next(s for s in jobs()["system"]["steps"] if s.get("run", "").startswith("robot "))
+    assert step["env"] == {"PULSEGUARD_ENV": "ci"}  # acceptance/variables/ci.py, not local.py
+    assert "--pythonpath ." in (ROOT / "acceptance" / "robot.args").read_text(encoding="utf-8")
+    upload = jobs()["system"]["steps"][-1]
+    assert upload["uses"].startswith("actions/upload-artifact@")
+    assert upload["if"] == "always()" and upload["with"]["path"] == "reports/robot"
+    assert upload["with"]["if-no-files-found"] == "error"
+    assert "robot" not in " ".join(commands("test"))  # a push does not wait for them
