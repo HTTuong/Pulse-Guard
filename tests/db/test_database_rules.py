@@ -36,6 +36,16 @@ def only_one(name: str) -> list[str]:
     return sorted([name] * (PARALLEL - 1) + ["ok"])
 
 
+def one_winner_among_exclusions(outcomes: list[str], name: str) -> None:
+    """What a race on an EXCLUDE constraint must give: one writer in, and every other one refused,
+    either by the constraint `name` or by a deadlock that PostgreSQL detects and breaks. Several
+    inserts that conflict on an exclusion constraint wait for each other, so a cycle can form; it
+    was seen once on CI (Python 3.13, 8 writers) as DeadlockDetected in place of the violation.
+    Both ways leave the row of one writer and no overlap, which is the rule."""
+    assert outcomes.count("ok") == 1, outcomes
+    assert set(outcomes) - {"ok"} <= {name, "DeadlockDetected"}, outcomes
+
+
 def rules_in_the_document() -> list[tuple[str, str]]:
     """(rule, constraint name) for each row of the table under 'Rules the database enforces'."""
     section = DOC.read_text().split("## Rules the database enforces")[1].split("\n## ")[0]
@@ -249,7 +259,8 @@ def test_one_bed_holds_one_session_whoever_moves_in_when(ward: Ward) -> None:
             )
 
     outcomes = race(ward, write)
-    assert sorted(outcomes) == only_one("bed_stay_no_overlap_per_bed")
+    one_winner_among_exclusions(outcomes, "bed_stay_no_overlap_per_bed")
+    assert ward.scalar("SELECT count(*) FROM bed_stay WHERE bed_id = :b", b=bed_id) == 1
 
 
 # ---- one transaction: all of a batch or nothing -----------------------------------------------

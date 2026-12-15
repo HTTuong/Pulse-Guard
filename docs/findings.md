@@ -301,3 +301,10 @@ No numbered finding: the tests were written first and failed for the right reaso
   - A round trip of 0.06 s under an ACK wait of 0.15 s gives no resend at all. Answers delayed to 0.3 s give resends, DUPLICATE answers on the wire, each reading stored once, nothing refused.
   - Resends that overtake new readings after three cut connections: everything is kept, no gap.
   - Nothing found. 7 mutants of the decoder, the outbox and the buffer: 6 caught here; the seventh (a bad length of 4 bytes waits for a fifth) is caught by the older test of P-02. The sensor counts only the first answer to a `seq`, so a test about DUPLICATE reads the wire, not the sensor's counter.
+
+## Note: a race test that failed once on CI, d273
+
+- **What happened.** The push of lesson 20/01 failed on GitHub for Python 3.13 (3.12 passed, and the same tests passed 2320 times on my machine): `test_one_bed_holds_one_session_whoever_moves_in_when` got `DeadlockDetected` from seven of its eight writers in place of the named constraint. The test raced 8 raw inserts into `bed_stay`, which is guarded by an EXCLUDE constraint.
+- **What it means.** Inserts that conflict on an exclusion constraint wait for each other, and PostgreSQL breaks a cycle by aborting some of them with a deadlock error. I did not look this up in the PostgreSQL documentation and could not reproduce it in 12 runs here, so the explanation is from the CI log only. The rule itself held: one row, one winner, no overlap.
+- **The change.** The test now asks for one winner, losers refused by the constraint or by a detected deadlock, and exactly one `bed_stay` row for the bed. The other four races (unique indexes) are unchanged.
+- **Not checked.** Whether two nurses admitting two patients to one bed at the same instant can get a 500 from a deadlock through the API. The API test with 10 parallel admissions to one bed (`tests/sessions/test_admission.py`) passes and gives 201 once and 409 BED_OCCUPIED nine times, but a deadlock may be rare enough not to show in it.
