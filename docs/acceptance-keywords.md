@@ -85,9 +85,11 @@ AlarmLibrary: the life of an alarm, and who may act on it.
 | `Another Ward Has A Nurse` | A second unit, W2, with a nurse who works only there. |
 | `History Of The ${code} Alarm Of ${patient} Should Be Consistent` | The changes follow one another from the first (ACTIVE) to the alarm's state now; each step is an allowed one, has a time that does not go back and a reason, and only an acknowledgement by a person names a user. |
 | `Resolution Of The ${code} Alarm Of ${patient} Should Be ${resolution}` | Why it ended: ACKNOWLEDGED_AFTER_CLEAR, AUTO_RESOLVED, DATA_BACK, DISCHARGED or DEVICE_UNASSIGNED. |
+| `The ${code} Alarm Of ${patient} Is Noted` | Remembers which alarm it is, so that later `Should Not Be New` can tell the same alarm from a new one raised for the same condition. |
 | `The ${code} Alarm Of ${patient} Should Be ${condition}` | ACTIVE, ACKNOWLEDGED or RESOLVED. Waits, as the readings decide when a condition clears. |
 | `The ${code} Alarm Of ${patient} Should End With The Return` | It ends 15 s after the first reading that came after the silence (REQ-ALM-05): 15 s of continuous data, not 15 s after anyone looked. |
 | `The ${code} Alarm Of ${patient} Should Have Cleared` | The readings are back in range. A high alarm stays ACTIVE until a person says they saw it (it latches, REQ-ALM-04); a medium one resolves by itself. |
+| `The ${code} Alarm Of ${patient} Should Not Be New` | The alarm has the same identity and the same start as when it was noted: it was not lost and raised again. |
 | `The ${code} Alarm Of ${patient} Should Start With The Silence` | It is dated 15 s after the last reading that came before it (REQ-ALM-05), not when someone looked. `late=` is how much later than that the dating may be (a monitor's last call is not a reading). |
 | `The ${code} Alarm Of ${patient} Was Acknowledged By ${who}` | The alarm and its history name the person who acknowledged it. |
 | `The Ward Has A Physician` | An admin makes a physician who works on unit W1, the unit of the patients. |
@@ -103,6 +105,9 @@ FaultLibrary: the network between the devices and the backend, broken on purpose
 | `The ${which} Link Of ${patient} Goes Silent For ${seconds} Seconds` | The connection stays open and nothing gets through in either direction. |
 | `The ${which} Link Of ${patient} Is Cut For ${seconds} Seconds` | Every connection on the link is closed and a new one is refused, then it works again on the same address, as when a cable is pulled and put back. |
 | `The Backend Answers To ${patient} Break Off For ${seconds} Seconds` | The backend gets and stores each batch, but its answer is closed after 50 bytes: the monitor cannot tell the batch was stored, as when an answer is lost on the way back. |
+| `The Backend Is Switched On Again` | Starts it again on the same port and the same database, and waits until it answers. |
+| `The Backend Loses Power` | Kills the backend process with no cleanup (SIGKILL), as when a container is killed or the power goes: whatever was not committed to the database is gone. |
+| `The Backend Stays Down For ${seconds} Seconds` | A duration the test means, and a check that the backend really is down all that time. |
 | `The Monitor Of ${patient} Should Have Been Told Of Duplicates` | The backend answered 'duplicate' for readings it already had: the batch was sent again after its first answer was lost. |
 | `The Monitor Of ${patient} Should Have Kept Its Readings` | A forward failed, the monitor waited, and a later one got through. |
 | `The Network Of ${patient} Can Be Disturbed` | Puts Toxiproxy on the sensor link and the backend link of her bed. It comes before the monitor is switched on, because the monitor is told the proxy's address when it starts. |

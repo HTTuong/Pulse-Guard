@@ -122,6 +122,30 @@ class FaultLibrary:
         finally:
             link.remove(name)
 
+    # ---- the backend itself --------------------------------------------------------------------
+
+    @keyword("The Backend Loses Power")
+    def the_backend_loses_power(self) -> None:
+        """Kills the backend process with no cleanup (SIGKILL), as when a container is killed
+        or the power goes: whatever was not committed to the database is gone."""
+        system = state.current()
+        system.processes["backend"].kill()
+        assert not system.healthy(), "the backend still answers after it was killed"
+
+    @keyword("The Backend Stays Down For ${seconds} Seconds")
+    def the_backend_stays_down(self, seconds: str) -> None:
+        """A duration the test means, and a check that the backend really is down all that time."""
+        system = state.current()
+        end = time.monotonic() + _lasts(seconds)
+        while time.monotonic() < end:
+            assert not system.healthy(), "the backend answered while it should be down"
+            time.sleep(min(1.0, max(0.0, end - time.monotonic())))
+
+    @keyword("The Backend Is Switched On Again")
+    def the_backend_is_switched_on_again(self) -> None:
+        """Starts it again on the same port and the same database, and waits until it answers."""
+        state.current().start_backend()
+
     # ---- what the processes say they went through ---------------------------------------------
 
     @keyword("Some Readings Of ${patient} Are Already Stored")

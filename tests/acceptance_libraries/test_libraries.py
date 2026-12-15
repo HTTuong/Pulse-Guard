@@ -975,3 +975,23 @@ def test_a_sensor_that_lost_power_may_miss_a_few_numbers_and_never_repeats_one(
     system.stored = {}
     with pytest.raises(AssertionError, match="nothing stored"):
         ward.at_most_readings_missing("5", "Anna")
+
+
+def test_an_alarm_noted_before_is_the_same_one_after_and_a_new_one_is_not(
+    system: FakeSystem,
+) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    alarms = AlarmLibrary()
+    with pytest.raises(AssertionError, match="Is Noted"):
+        alarms.alarm_is_the_noted_one("SPO2_LOW", "Anna")
+    system.alarm_list = [_alarm()]
+    alarms.alarm_is_noted("SPO2_LOW", "Anna")
+    alarms.alarm_is_the_noted_one("spo2_low", "ANNA")  # the case of the names does not matter
+    system.alarm_list = [_alarm(state="ACKNOWLEDGED")]  # the same alarm, in another state
+    alarms.alarm_is_the_noted_one("SPO2_LOW", "Anna")
+    system.alarm_list = [_alarm(id="alarm-2")]  # lost, and raised again for the same condition
+    with pytest.raises(AssertionError, match="not the one noted before"):
+        alarms.alarm_is_the_noted_one("SPO2_LOW", "Anna")
+    system.alarm_list = [_alarm(started_at="2026-12-15T10:05:00Z")]  # same id, another start
+    with pytest.raises(AssertionError, match="not the one noted before"):
+        alarms.alarm_is_the_noted_one("SPO2_LOW", "Anna")

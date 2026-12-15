@@ -44,10 +44,26 @@ class FakeLink:
         self.done.append(("remove", toxic))
 
 
+class Backend(FakeProcess):
+    """The backend process: alive until it is killed, alive again when it is started."""
+
+    alive = True
+
+    def kill(self) -> None:
+        super().kill()
+        self.alive = False
+
+    def start(self) -> "Backend":
+        self.started, self.alive = True, True
+        self.starts_seen = getattr(self, "starts_seen", 0) + 1
+        return self
+
+
 @dataclass
 class Network(FakeSystem):
     made: dict[str, FakeLink] = field(default_factory=dict)
     missing: bool = False
+    answering: bool = True  # whether /health is answered
     readings_of: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
 
     def links(self, bed: Bed) -> tuple[FakeLink, FakeLink]:
@@ -56,6 +72,12 @@ class Network(FakeSystem):
         for kind in ("sensor", "backend"):
             self.made[f"{kind}-{bed.monitor}"] = FakeLink(f"{kind}-{bed.monitor}")
         return self.made[f"sensor-{bed.monitor}"], self.made[f"backend-{bed.monitor}"]
+
+    def healthy(self) -> bool:
+        return self.answering and self.processes["backend"].alive  # type: ignore[attr-defined]
+
+    def start_backend(self) -> None:
+        self.processes["backend"].start()
 
     def link(self, name: str) -> FakeLink:
         if name not in self.made:
@@ -264,3 +286,60 @@ def test_a_sensor_that_has_not_ended_has_not_said_what_it_did(
     ended_sensor(tmp_path, None)
     with pytest.raises(AssertionError, match="has not ended yet"):
         FaultLibrary().the_sensor_sent_again("Anna")
+
+
+def with_backend(network: Network) -> Backend:
+    backend = Backend("backend")
+    network.processes["backend"] = backend
+    return backend
+
+
+def test_the_backend_is_killed_stays_down_for_the_time_and_is_started_again(
+    network: Network,
+) -> None:
+    backend = with_backend(network)
+    faults = FaultLibrary()
+    faults.the_backend_loses_power()
+    assert backend.killed and not backend.alive
+    faults.the_backend_stays_down("2")
+    assert sum(network.slept) >= 1.0  # type: ignore[attr-defined]
+    faults.the_backend_is_switched_on_again()
+    assert backend.alive and backend.started
+
+
+def test_a_backend_that_still_answers_after_it_was_killed_is_a_failure(network: Network) -> None:
+    with_backend(network)
+    network.answering = True
+
+    class Immortal(Backend):
+        def kill(self) -> None:
+            self.killed = True  # the process says it was killed but is still alive
+
+    network.processes["backend"] = Immortal("backend")
+    with pytest.raises(AssertionError, match="still answers"):
+        FaultLibrary().the_backend_loses_power()
+
+
+def test_a_backend_that_comes_up_during_the_time_it_should_be_down_is_a_failure(
+    network: Network,
+) -> None:
+    backend = with_backend(network)
+    backend.kill()
+    network.answering = False
+    FaultLibrary().the_backend_stays_down("1")  # down, as it should be
+    backend.start()
+    network.answering = True
+    with pytest.raises(AssertionError, match="answered while it should be down"):
+        FaultLibrary().the_backend_stays_down("1")
+
+
+def test_a_test_that_left_the_backend_dead_does_not_leave_it_so_for_the_next_one(
+    network: Network,
+) -> None:
+    backend = with_backend(network)
+    state.begin_test()  # the backend was running before the test, as in a suite
+    backend.kill()
+    state.end_test()
+    assert backend.alive  # the end of the test brought it back
+    state.end_test()  # and a backend that is up is left alone
+    assert backend.starts_seen == 1

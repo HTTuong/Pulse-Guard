@@ -75,6 +75,9 @@ def _reading_times(patient: str) -> list[datetime]:
 
 @library(scope="GLOBAL", auto_keywords=False)
 class AlarmLibrary:
+    def __init__(self) -> None:
+        self._noted: dict[tuple[str, str], tuple[str, str]] = {}  # (patient, code) -> id, start
+
     # ---- the people of the ward -------------------------------------------------------------
 
     @keyword("The Ward Has A Physician")
@@ -156,6 +159,25 @@ class AlarmLibrary:
             cleared,
             state.limit("ALARM_TIMEOUT", 90),
             f"the condition of the {_code(code)} alarm of {patient} to clear",
+        )
+
+    @keyword("The ${code} Alarm Of ${patient} Is Noted")
+    def alarm_is_noted(self, code: str, patient: str) -> None:
+        """Remembers which alarm it is, so that later `Should Not Be New` can tell
+        the same alarm from a new one raised for the same condition."""
+        alarm = _the_alarm(patient, code)
+        self._noted[(patient.lower(), _code(code))] = (alarm["id"], alarm["started_at"])
+
+    @keyword("The ${code} Alarm Of ${patient} Should Not Be New")
+    def alarm_is_the_noted_one(self, code: str, patient: str) -> None:
+        """The alarm has the same identity and the same start as when it was noted: it was not
+        lost and raised again."""
+        noted = self._noted.get((patient.lower(), _code(code)))
+        assert noted, f"No {_code(code)} alarm of {patient} was noted: say 'Is Noted' first"
+        alarm = _the_alarm(patient, code)
+        assert (alarm["id"], alarm["started_at"]) == noted, (
+            f"The {_code(code)} alarm of {patient} is not the one noted before: "
+            f"it was {noted}, it is {(alarm['id'], alarm['started_at'])}"
         )
 
     @keyword("The ${code} Alarm Of ${patient} Should Start With The Silence")

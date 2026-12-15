@@ -63,7 +63,7 @@ names a lesson that is over and a suite that does not exist.
 | FI-09 | Frames in small pieces | A | `slicer` | every frame still decoded; no ERROR | P-02 | `tests/protocol/test_wire_conditions.py` (done, d259, own proxy) |
 | FI-10 | A sensor that stops and starts again | the sensor process | it ends, or SIGKILL, then starts with its state file | SENSOR_LOST (medium) is dated exactly 15 s after its last reading and the ward shows the sensor LOST; it ends by itself (DATA_BACK) exactly 15 s after the first reading back; the numbers go on from the last one and none is used twice; after a graceful stop no reading is missing, after SIGKILL at most the 2 not yet answered | REQ-ALM-05, REQ-CON-05, P-14, R-REC-03 | 24/01 `07_device_reconnect` |
 | FI-11 | A monitor that stops and starts again | the monitor process | SIGKILL, then start with its buffer file | MONITOR_LOST (high) is dated 15 s after the monitor's last call (15 to 21 s after the last reading); after the monitor is back the alarm stays ACTIVE with its condition cleared until a nurse acknowledges it (ACKNOWLEDGED_AFTER_CLEAR); every reading measured meanwhile is stored once | REQ-ALM-04, REQ-ALM-05, REQ-CON-03, R-REC-01, R-REC-05 | 24/01 `07_device_reconnect` |
-| FI-12 | The backend dies while readings arrive | the backend process | SIGKILL during a 30 s stream, restart on the same port and database | every reading stored once, none missing; an alarm that was open is still open and not raised twice | REQ-CON-03, R-REC-01, R-REC-04 | 25/01 `08_backend_restart` (planned) |
+| FI-12 | The backend dies while readings arrive | the backend process | SIGKILL after the first readings, 15 s or 10 s down, restart on the same port and database | every reading is stored once, none missing, in measured order, and the monitor kept its batches while it was down; an alarm that was open stays open, exactly once, with a consistent history, and a nurse can still acknowledge it | REQ-CON-03, REQ-ALM-02, R-REC-01, R-REC-04 | 25/01 `08_backend_restart` |
 
 ## How each test is built
 
@@ -83,5 +83,6 @@ against a product with the recovery broken on purpose (a mutant).
 
 - Packet loss, reordering and corruption below TCP.
 - Two faults at once on different links, except where a row says so.
+- A debounce timer that is running while the backend dies (the second half of R-REC-04): the test of FI-12 kills the backend with an alarm already open, not one that is still counting.
 - Faults while 50 sessions run: NFR-01 and NFR-02 are not measured here.
 - A real network between real machines: every process is on one host.
