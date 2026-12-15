@@ -4,11 +4,14 @@ The keywords here are the nurse's: admit a patient with devices, discharge, look
 the devices and the stored readings. Nothing in a keyword name is a URL or an HTTP verb.
 """
 
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from robot.api.deco import keyword, library
 
 from acceptance.libraries import state, words
+from tests.system.harness import wire
 
 
 @library(scope="GLOBAL", auto_keywords=False)
@@ -185,3 +188,95 @@ class WardLibrary:
         assert senders, f"Nothing is stored for {patient}"
         others = sorted(senders - set(bed.sensors))
         assert not others, f"Readings of {patient} from sensors that are not hers: {others}"
+
+    # ---- isolation: each patient has her own data, each ward its own patients ---------------
+
+    @keyword("The ${extreme} ${parameter} Reading Of ${patient} Should Be ${comparison} ${limit}")
+    def an_extreme_should_be(
+        self, extreme: str, parameter: str, patient: str, comparison: str, limit: str
+    ) -> None:
+        """The highest or the lowest stored value of a parameter of the patient is above or below
+        the limit: `The Highest PR Reading Of Ben Should Be Above 130`. Readings of another
+        patient cannot pass for hers, because her session holds only hers."""
+        assert extreme.lower() in ("highest", "lowest"), f"{extreme}: say Highest or Lowest"
+        assert comparison.lower() in ("above", "below"), f"{comparison}: say Above or Below"
+        values = [
+            float(item["value"])
+            for item in state.current().readings(state.bed_of(patient), parameter.upper())
+        ]
+        assert values, f"Nothing is stored of {parameter.upper()} for {patient}"
+        value = max(values) if extreme.lower() == "highest" else min(values)
+        ok = value > float(limit) if comparison.lower() == "above" else value < float(limit)
+        assert ok, (
+            f"The {extreme.lower()} {parameter.upper()} of {patient} is {value}, "
+            f"not {comparison.lower()} {limit}"
+        )
+
+    @keyword("${patient} Takes Over The Devices Of ${other}")
+    def takes_over_the_devices(self, patient: str, other: str) -> None:
+        """The other patient has been discharged, and her devices are free again. A nurse admits
+        the new patient to a free bed and a technician assigns the same devices to the new
+        session: the same patient monitor and the same sensors, a different patient."""
+        system = state.current()
+        old = state.bed_of(other)
+        listed = system.call("technician", "GET", "/devices?limit=100").json()["items"]
+        busy = [d["serial"] for d in listed if d["id"] in old.device_ids.values()
+                and d["status"] != "AVAILABLE"]  # fmt: skip
+        assert not busy, f"The devices of {other} are not free yet (discharge her first): {busy}"
+        number = state.next_number()
+        created = system.call("nurse", "POST", "/patients", {
+            "mrn": f"TEST-{number:04d}", "given_name": patient, "family_name": f"Patient {number}",
+        }, 201).json()  # fmt: skip
+        session = system.call("nurse", "POST", "/sessions", {
+            "patient_id": created["id"], "bed_id": system.free_bed(),
+        }, 201).json()  # fmt: skip
+        for device_id in old.device_ids.values():
+            system.call("technician", "POST", f"/sessions/{session['id']}/devices",
+                        {"device_id": device_id}, 201)  # fmt: skip
+        state.remember(patient, replace(old, session_id=session["id"]), session["bed_id"])
+
+    @keyword("Every Reading Of ${patient} Should Be Measured During The Stay")
+    def every_reading_should_be_from_the_stay(self, patient: str) -> None:
+        """No reading dated before the admission or after the discharge is in the session: a
+        reading belongs to the session its sensor was assigned to when it was measured, never to
+        the next patient (REQ-MEA-06)."""
+        bed = state.bed_of(patient)
+        system = state.current()
+        stay = system.call("nurse", "GET", f"/sessions/{bed.session_id}").json()
+        start = datetime.fromisoformat(stay["admitted_at"])
+        end = (
+            datetime.fromisoformat(stay["discharged_at"]) if stay["discharged_at"] else None
+        ) or datetime.now(UTC) + timedelta(seconds=5)
+        outside = [
+            (parameter, item["seq"], item["measured_at"])
+            for parameter in ("PR", "SPO2", "RR")
+            for item in system.readings(bed, parameter)
+            if not start <= datetime.fromisoformat(item["measured_at"]) <= end
+        ]
+        assert not outside, (
+            f"Readings of {patient} outside her stay ({stay['admitted_at']} to "
+            f"{stay['discharged_at']}): {outside[:5]}"
+        )
+
+    @keyword("${who} Should Not See ${patient}")
+    def should_not_see(self, who: str, patient: str) -> None:
+        """Her session and her readings are refused (403) and she is in none of the lists."""
+        login = words.person(who)
+        assert login != words.NOBODY, "Nobody has no login to see with; say which person"
+        system = state.current()
+        bed = state.bed_of(patient)
+        now = datetime.now(UTC)
+        window = f"from={wire(now - timedelta(hours=1))}&to={wire(now + timedelta(minutes=1))}"
+        for path in (
+            f"/sessions/{bed.session_id}",
+            f"/sessions/{bed.session_id}/measurements?parameter=PR&{window}",
+            f"/sessions/{bed.session_id}/alarms?{window}",
+        ):
+            answer = system.call(login, "GET", path, expect=None)
+            assert answer.status_code == 403, (
+                f"{who} reading {path.split('?')[0]}: expected 403, got {answer.status_code}"
+            )
+        for path in ("/sessions", "/overview", "/alarms"):
+            answer = system.call(login, "GET", path, expect=None)
+            assert answer.status_code in (200, 403), f"{who} listing {path}: {answer.status_code}"
+            assert bed.session_id not in answer.text, f"{who} sees {patient} in the list {path}"

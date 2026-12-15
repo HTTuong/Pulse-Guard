@@ -24,10 +24,14 @@ WardLibrary: what the staff of a ward do and see, in the words of the ward.
 | `${patient} Should Be On The Central View` | The central view lists the open sessions of the nurse's unit (REQ-VIEW-01). |
 | `${patient} Should Have ${count} Stored Readings Of ${parameter}` | Waits for the monitor to forward them; the count must be exact, not at least. |
 | `${patient} Should Not Be On The Central View` | A closed session is not shown as current (REQ-SES-03). |
+| `${patient} Takes Over The Devices Of ${other}` | The other patient has been discharged, and her devices are free again. A nurse admits the new patient to a free bed and a technician assigns the same devices to the new session: the same patient monitor and the same sensors, a different patient. |
+| `${who} Should Not See ${patient}` | Her session and her readings are refused (403) and she is in none of the lists. |
 | `Admitting ${patient} Again Should Be Refused` | A patient has one open session at a time (REQ-SES-02), even if a free bed is offered. |
 | `Another Patient Should Be Refused The Bed Of ${patient}` | One bed holds one session (REQ-SES-01). |
+| `Every Reading Of ${patient} Should Be Measured During The Stay` | No reading dated before the admission or after the discharge is in the session: a reading belongs to the session its sensor was assigned to when it was measured, never to the next patient (REQ-MEA-06). |
 | `Every Reading Of ${patient} Should Come From Her Sensors` | Nothing in her session was measured by a device that is not hers (REQ-DEV-05). |
 | `No Reading Of ${patient} Should Be Lost` | Every sensor of the patient: its readings are stored once each and its numbers run from 1 to the last one with no gap. |
+| `The ${extreme} ${parameter} Reading Of ${patient} Should Be ${comparison} ${limit}` | The highest or the lowest stored value of a parameter of the patient is above or below the limit: `The Highest PR Reading Of Ben Should Be Above 130`. Readings of another patient cannot pass for hers, because her session holds only hers. |
 | `The Bed Of ${patient} Should Be ${occupancy}` | FREE or OCCUPIED, as the nurse sees it when she looks for a bed in the unit. |
 | `The Devices Of ${patient} Should Be ${status}` | ASSIGNED while the session is open, AVAILABLE after the discharge. Every device of the patient (patient monitor and sensors) must have the status. |
 | `The Nurse Discharges ${patient}` | Closes the session; its devices are unassigned and its open alarms resolved. |

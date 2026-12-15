@@ -108,10 +108,17 @@ class FakeSystem:
     def alarms(self, bed: Bed) -> list[dict[str, Any]]:
         return self.alarm_list
 
+    def free_bed(self) -> str:
+        return "bed-free"
+
     def call(self, who: str, method: str, path: str, body: Any = None, expect: Any = 200) -> Any:
         self.calls.append((who, method, path))
-        if path in self.statuses:
-            return FakeAnswer({"code": "ALARM_NOT_ACTIVE"}, self.statuses[path])
+        if path.split("?")[0] in self.statuses:
+            return FakeAnswer({"code": "ALARM_NOT_ACTIVE"}, self.statuses[path.split("?")[0]])
+        if method == "POST" and path == "/patients":
+            return FakeAnswer({"id": "patient-new"})
+        if method == "POST" and path == "/sessions":
+            return FakeAnswer({"id": "session-new", "bed_id": "bed-new"})
         if path.endswith("/acknowledge"):
             return FakeAnswer({})
         if path == "/auth/me":
@@ -475,7 +482,6 @@ def test_the_keywords_no_suite_uses_yet_are_listed_and_the_list_only_gets_shorte
 
 # Written in 17/01 for the suites of 18/01 to 20/01. Each lesson takes its keywords off this list.
 NOT_USED_YET: set[str] = {
-    "Start The Respiration Sensor Of ${patient} With Scenario ${scenario}",
     "The Respiration Sensor Of ${patient} Should Be Shown As ${state}",
     "The Patient Monitor Of ${patient} Is Switched Off",
     "The Sensor Of ${patient} Loses Power",
@@ -687,3 +693,132 @@ def test_the_person_who_acknowledged_is_named_in_the_alarm_and_alone_in_its_hist
     system.answers["/alarms/alarm-1"] = {"history": [_step("t", None, "ACTIVE", "someone-else")]}
     with pytest.raises(AssertionError, match="The history names"):
         AlarmLibrary().acknowledged_by("SPO2_LOW", "Anna", "The Nurse")
+
+
+# ---- isolation -----------------------------------------------------------------------------
+
+
+def _readings(*values: float, at: str = "2026-12-15T10:00:30Z") -> list[dict[str, Any]]:
+    return [
+        {"value": v, "serial": "SN-PO-0001", "seq": i, "measured_at": at}
+        for i, v in enumerate(values, 1)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("extreme", "comparison", "limit", "fine"),
+    [
+        ("Highest", "Above", "130", True), ("Highest", "Above", "141", False),
+        ("Highest", "Below", "141", True), ("Highest", "Below", "140", False),
+        ("Lowest", "Below", "92", True), ("Lowest", "Below", "88", False),
+        ("Lowest", "Above", "87", True), ("Lowest", "Above", "88", False),
+    ],
+)  # fmt: skip
+def test_the_highest_and_lowest_value_are_compared_strictly_to_the_limit(
+    system: FakeSystem, extreme: str, comparison: str, limit: str, fine: bool
+) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    system.stored["SPO2"] = _readings(97, 88, 140)  # one list serves both: 88 lowest, 140 highest
+    system.stored["PR"] = system.stored["SPO2"]
+    if fine:
+        WardLibrary().an_extreme_should_be(extreme, "PR", "Anna", comparison, limit)
+    else:
+        with pytest.raises(AssertionError, match="is (88|140).0, not"):
+            WardLibrary().an_extreme_should_be(extreme, "PR", "Anna", comparison, limit)
+
+
+def test_an_extreme_needs_readings_and_known_words(system: FakeSystem) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    with pytest.raises(AssertionError, match="Nothing is stored of RR for Anna"):
+        WardLibrary().an_extreme_should_be("Highest", "rr", "Anna", "Above", "1")
+    with pytest.raises(AssertionError, match="say Highest or Lowest"):
+        WardLibrary().an_extreme_should_be("Biggest", "PR", "Anna", "Above", "1")
+    with pytest.raises(AssertionError, match="say Above or Below"):
+        WardLibrary().an_extreme_should_be("Highest", "PR", "Anna", "Near", "1")
+
+
+def test_a_patient_takes_over_the_devices_of_a_discharged_one(system: FakeSystem) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    system.states = {"SN-PM-0001": "AVAILABLE/UNKNOWN", "SN-PO-0001": "AVAILABLE/UNKNOWN"}
+    WardLibrary().takes_over_the_devices("Ben", "Anna")
+    anna, ben = state.bed_of("Anna"), state.bed_of("Ben")
+    assert ben.session_id == "session-new" and anna.session_id != ben.session_id
+    assert (ben.monitor, ben.sensors, ben.device_ids) == (
+        anna.monitor, anna.sensors, anna.device_ids,
+    )  # fmt: skip
+    assigned = [c for c in system.calls if c[2] == "/sessions/session-new/devices"]
+    assert len(assigned) == 2  # the patient monitor and the sensor
+
+
+def test_devices_that_are_still_assigned_cannot_be_taken_over(system: FakeSystem) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    system.states = {"SN-PM-0001": "ASSIGNED/CONNECTED", "SN-PO-0001": "AVAILABLE/UNKNOWN"}
+    with pytest.raises(AssertionError, match=r"not free yet \(discharge her first\)"):
+        WardLibrary().takes_over_the_devices("Ben", "Anna")
+
+
+@pytest.mark.parametrize(
+    ("measured", "complaint"),
+    [
+        ("2026-12-15T10:00:30Z", None),
+        ("2026-12-15T09:59:59Z", "outside her stay"),  # before the admission
+        ("2026-12-15T10:05:01Z", "outside her stay"),  # after the discharge
+    ],
+)
+def test_a_reading_must_be_from_the_stay_of_the_patient(
+    system: FakeSystem, measured: str, complaint: str | None
+) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    system.answers["/sessions/session-1"] = {
+        "admitted_at": "2026-12-15T10:00:00Z", "discharged_at": "2026-12-15T10:05:00Z",
+    }  # fmt: skip
+    system.stored["PR"] = _readings(70, at=measured)
+    if complaint is None:
+        WardLibrary().every_reading_should_be_from_the_stay("Anna")
+    else:
+        with pytest.raises(AssertionError, match=complaint):
+            WardLibrary().every_reading_should_be_from_the_stay("Anna")
+
+
+def _closed_doors(system: FakeSystem) -> None:
+    for path in ("/sessions/session-1", "/sessions/session-1/measurements",
+                 "/sessions/session-1/alarms"):  # fmt: skip
+        system.statuses[path] = 403
+    for path in ("/sessions", "/overview", "/alarms"):
+        system.answers[path] = {"items": []}
+
+
+def test_somebody_who_does_not_see_the_patient_is_refused_everywhere(system: FakeSystem) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    _closed_doors(system)
+    WardLibrary().should_not_see("The Nurse Of Another Ward", "Anna")
+
+
+@pytest.mark.parametrize(
+    ("door", "answer", "complaint"),
+    [
+        ("/sessions/session-1", 200, "expected 403, got 200"),
+        ("/sessions/session-1/measurements", 200, "expected 403, got 200"),
+        ("/sessions/session-1/alarms", 200, "expected 403, got 200"),
+        ("/overview", {"items": [{"session_id": "session-1"}]}, "sees Anna in the list /overview"),
+        ("/sessions", {"items": [{"id": "session-1"}]}, "sees Anna in the list /sessions"),
+        ("/alarms", {"items": [{"session_id": "session-1"}]}, "sees Anna in the list /alarms"),
+    ],
+)
+def test_each_way_somebody_may_see_the_patient_is_found(
+    system: FakeSystem, door: str, answer: Any, complaint: str
+) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    _closed_doors(system)
+    if isinstance(answer, int):
+        system.statuses[door] = answer
+    else:
+        system.answers[door] = answer
+    with pytest.raises(AssertionError, match=complaint):
+        WardLibrary().should_not_see("The Technician", "Anna")
+
+
+def test_nobody_cannot_be_asked_to_see(system: FakeSystem) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    with pytest.raises(AssertionError, match="Nobody has no login"):
+        WardLibrary().should_not_see("Nobody", "Anna")

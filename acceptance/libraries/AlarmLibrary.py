@@ -33,25 +33,8 @@ RESOLUTIONS = (
     "DISCHARGED",
     "DEVICE_UNASSIGNED",
 )
-# People, as the harness knows them: the key is the login of `System.call`.
-PEOPLE = {
-    "the nurse": "nurse",
-    "the physician": "physician",
-    "the nurse of another ward": "other_nurse",
-    "the technician": "technician",
-    "the admin": "admin",
-}
-NOBODY = "nobody"  # a call with no login at all
-
-
-def _person(who: str) -> str:
-    said = " ".join(who.lower().split())
-    if said == NOBODY:
-        return NOBODY
-    if said not in PEOPLE:
-        known = ", ".join([*PEOPLE, NOBODY])
-        raise AssertionError(f"There is nobody called {who}. Known: {known}.")
-    return PEOPLE[said]
+NOBODY = words.NOBODY
+_person = words.person
 
 
 def _code(code: str) -> str:
