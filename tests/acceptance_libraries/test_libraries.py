@@ -822,3 +822,72 @@ def test_nobody_cannot_be_asked_to_see(system: FakeSystem) -> None:
     WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
     with pytest.raises(AssertionError, match="Nobody has no login"):
         WardLibrary().should_not_see("Nobody", "Anna")
+
+
+# ---- a device changes patient --------------------------------------------------------------
+
+
+def test_a_sensor_moved_to_another_patient_changes_both_bed_sets(system: FakeSystem) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    WardLibrary().is_admitted_with("Ben", "No Sensors")
+    anna, ben = state.bed_of("Anna"), state.bed_of("Ben")
+    serial = next(iter(anna.sensors))
+    WardLibrary().a_sensor_is_moved("Pulse Oximeter", "Anna", "Ben")
+    assert state.bed_of("Anna").sensors == {}
+    assert serial not in state.bed_of("Anna").device_ids  # her monitor stays
+    assert state.bed_of("Ben").sensors[serial] == "PULSE_OXIMETER"
+    assert state.bed_of("Ben").device_ids[serial] == anna.device_ids[serial]
+    assert len(ben.sensors) == 0 and len(state.bed_of("Ben").sensors) == 1
+    methods = [
+        (c[1], c[2]) for c in system.calls if c[2].endswith("/devices") or "/devices/" in c[2]
+    ]
+    assert ("DELETE", f"/sessions/{anna.session_id}/devices/{anna.device_ids[serial]}") in methods
+    assert ("POST", f"/sessions/{ben.session_id}/devices") in methods
+    with pytest.raises(AssertionError, match="Anna has no pulse oximeter to move"):
+        WardLibrary().a_sensor_is_moved("Pulse Oximeter", "Anna", "Ben")
+
+
+def _on_view(system: FakeSystem, vitals: list[dict[str, Any]], alarms: list[str]) -> None:
+    system.answers["/overview"] = {
+        "sessions": [{"session_id": "session-1", "vitals": vitals, "open_alarms": alarms}]
+    }
+
+
+@pytest.mark.parametrize(
+    ("vital", "fine"),
+    [
+        ({"parameter": "SPO2", "value": None, "stale": True}, True),
+        ({"parameter": "SPO2", "value": 88.0, "stale": True}, True),  # not current: not shown
+        ({"parameter": "SPO2", "value": 88.0, "stale": False}, False),  # hers, and current
+    ],
+)
+def test_the_view_shows_no_value_when_it_is_missing_or_not_current(
+    system: FakeSystem, vital: dict[str, Any], fine: bool
+) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    _on_view(system, [vital], [])
+    if fine:
+        WardLibrary().the_view_shows_no_value("SpO2", "Anna")
+    else:
+        with pytest.raises(AssertionError, match="shows 88.0 for SPO2 of Anna"):
+            WardLibrary().the_view_shows_no_value("SpO2", "Anna")
+
+
+@pytest.mark.parametrize(
+    ("vitals", "alarms", "fine"),
+    [
+        ([{"parameter": "PR", "alarm_ids": []}], [], True),
+        ([{"parameter": "PR", "alarm_ids": ["a1"]}], [], False),  # beside a value
+        ([{"parameter": "PR", "alarm_ids": []}], ["a1"], False),  # in the open alarms
+    ],
+)
+def test_the_view_shows_no_alarm_beside_a_value_or_in_the_open_alarms(
+    system: FakeSystem, vitals: list[dict[str, Any]], alarms: list[str], fine: bool
+) -> None:
+    WardLibrary().is_admitted_with("Anna", "A Pulse Oximeter")
+    _on_view(system, vitals, alarms)
+    if fine:
+        WardLibrary().the_view_shows_no_alarm("Anna")
+    else:
+        with pytest.raises(AssertionError, match="shows alarms for Anna"):
+            WardLibrary().the_view_shows_no_alarm("Anna")

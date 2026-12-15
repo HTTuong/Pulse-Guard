@@ -28,6 +28,8 @@ SCENARIO_SECONDS = {"normal": 20, "tachycardia": 70, "desaturation": 70, "sensor
 def sensor_kinds(words: str) -> dict[str, str]:
     """'a pulse oximeter and a respiration sensor' -> {'pulse oximeter': 'PULSE_OXIMETER', ...}"""
     text = words.lower()
+    if text.strip() in ("no sensors", "no sensor"):
+        return {}  # a patient monitor alone: a sensor may be given to her later
     found = {}
     if "pulse oximeter" in text:
         found["pulse oximeter"] = PULSE_OXIMETER

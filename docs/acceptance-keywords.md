@@ -20,7 +20,7 @@ WardLibrary: what the staff of a ward do and see, in the words of the ward.
 
 | Keyword | What it does |
 |---|---|
-| `${patient} Is Admitted With ${sensors}` | A nurse admits the patient to a free bed, with a patient monitor and the sensors named, for example `Anna Is Admitted With A Pulse Oximeter And A Respiration Sensor`. The devices are registered by a technician and assigned to the session, as on the ward. |
+| `${patient} Is Admitted With ${sensors}` | A nurse admits the patient to a free bed, with a patient monitor and the sensors named, for example `Anna Is Admitted With A Pulse Oximeter And A Respiration Sensor`, or `With No Sensors` for a patient monitor alone. The devices are registered by a technician and assigned to the session, as on the ward. |
 | `${patient} Should Be On The Central View` | The central view lists the open sessions of the nurse's unit (REQ-VIEW-01). |
 | `${patient} Should Have ${count} Stored Readings Of ${parameter}` | Waits for the monitor to forward them; the count must be exact, not at least. |
 | `${patient} Should Not Be On The Central View` | A closed session is not shown as current (REQ-SES-03). |
@@ -32,7 +32,10 @@ WardLibrary: what the staff of a ward do and see, in the words of the ward.
 | `Every Reading Of ${patient} Should Come From Her Sensors` | Nothing in her session was measured by a device that is not hers (REQ-DEV-05). |
 | `No Reading Of ${patient} Should Be Lost` | Every sensor of the patient: its readings are stored once each and its numbers run from 1 to the last one with no gap. |
 | `The ${extreme} ${parameter} Reading Of ${patient} Should Be ${comparison} ${limit}` | The highest or the lowest stored value of a parameter of the patient is above or below the limit: `The Highest PR Reading Of Ben Should Be Above 130`. Readings of another patient cannot pass for hers, because her session holds only hers. |
+| `The ${kind} Of ${patient} Is Moved To ${other}` | A nurse takes a sensor out of one open session and assigns it to another, while both patients stay admitted: `The Pulse Oximeter Of Anna Is Moved To Ben`. |
 | `The Bed Of ${patient} Should Be ${occupancy}` | FREE or OCCUPIED, as the nurse sees it when she looks for a bed in the unit. |
+| `The Central View Should Show No ${parameter} Of ${patient}` | Never measured, or not current: what the view shows before a new patient's sensor has measured anything. A value of the patient before would be a stale reading (REQ-VIEW-01). |
+| `The Central View Should Show No Alarm For ${patient}` | No open alarm on the patient, nor beside any of her values. |
 | `The Devices Of ${patient} Should Be ${status}` | ASSIGNED while the session is open, AVAILABLE after the discharge. Every device of the patient (patient monitor and sensors) must have the status. |
 | `The Nurse Discharges ${patient}` | Closes the session; its devices are unassigned and its open alarms resolved. |
 | `The Session Of ${patient} Should Be ${status}` | OPEN or CLOSED. |

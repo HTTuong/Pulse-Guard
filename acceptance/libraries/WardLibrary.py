@@ -19,7 +19,8 @@ class WardLibrary:
     @keyword("${patient} Is Admitted With ${sensors}")
     def is_admitted_with(self, patient: str, sensors: str) -> None:
         """A nurse admits the patient to a free bed, with a patient monitor and the sensors named,
-        for example `Anna Is Admitted With A Pulse Oximeter And A Respiration Sensor`. The devices
+        for example `Anna Is Admitted With A Pulse Oximeter And A Respiration Sensor`, or `With No
+        Sensors` for a patient monitor alone. The devices
         are registered by a technician and assigned to the session, as on the ward."""
         number = state.next_number()
         kinds = words.sensor_kinds(sensors)
@@ -280,3 +281,55 @@ class WardLibrary:
             answer = system.call(login, "GET", path, expect=None)
             assert answer.status_code in (200, 403), f"{who} listing {path}: {answer.status_code}"
             assert bed.session_id not in answer.text, f"{who} sees {patient} in the list {path}"
+
+    # ---- a device changes patient -----------------------------------------------------------
+
+    @keyword("The ${kind} Of ${patient} Is Moved To ${other}")
+    def a_sensor_is_moved(self, kind: str, patient: str, other: str) -> None:
+        """A nurse takes a sensor out of one open session and assigns it to another, while both
+        patients stay admitted: `The Pulse Oximeter Of Anna Is Moved To Ben`."""
+        wanted = next(iter(words.sensor_kinds(kind).values()))
+        system = state.current()
+        old, new = state.bed_of(patient), state.bed_of(other)
+        serial = next((s for s, k in old.sensors.items() if k == wanted), None)
+        assert serial is not None, f"{patient} has no {kind.lower()} to move"
+        device_id = old.device_ids[serial]
+        system.call("nurse", "DELETE", f"/sessions/{old.session_id}/devices/{device_id}", None, 204)
+        system.call(
+            "nurse", "POST", f"/sessions/{new.session_id}/devices", {"device_id": device_id}, 201
+        )
+        state.replace_bed(
+            patient,
+            replace(
+                old,
+                sensors={s: k for s, k in old.sensors.items() if s != serial},
+                device_ids={s: i for s, i in old.device_ids.items() if s != serial},
+            ),
+        )
+        state.replace_bed(
+            other,
+            replace(
+                new,
+                sensors={**new.sensors, serial: wanted},
+                device_ids={**new.device_ids, serial: device_id},
+            ),
+        )
+
+    @keyword("The Central View Should Show No ${parameter} Of ${patient}")
+    def the_view_shows_no_value(self, parameter: str, patient: str) -> None:
+        """Never measured, or not current: what the view shows before a new patient's sensor has
+        measured anything. A value of the patient before would be a stale reading (REQ-VIEW-01)."""
+        vital = self._vital(patient, parameter.upper())
+        assert vital.get("value") is None or vital.get("stale"), (
+            f"The central view shows {vital.get('value')} for {parameter.upper()} of {patient}"
+        )
+
+    @keyword("The Central View Should Show No Alarm For ${patient}")
+    def the_view_shows_no_alarm(self, patient: str) -> None:
+        """No open alarm on the patient, nor beside any of her values."""
+        session = self._on_view(patient)
+        assert session is not None, f"{patient} is not on the central view"
+        beside = [a for v in session["vitals"] for a in v.get("alarm_ids", [])]
+        assert not session["open_alarms"] and not beside, (
+            f"The central view shows alarms for {patient}: {session['open_alarms']} {beside}"
+        )

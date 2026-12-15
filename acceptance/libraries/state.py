@@ -90,6 +90,13 @@ def bed_id_of(patient: str) -> str:
     return _bed_ids[normalize(patient)]
 
 
+def replace_bed(patient: str, bed: Bed) -> None:
+    """The patient's bed set changed (a sensor moved to or from it); the name stays."""
+    key = normalize(patient)
+    bed_of(patient)  # says who is known, if nobody is called that
+    _beds[key] = bed
+
+
 def bed_of(patient: str) -> Bed:
     key = normalize(patient)
     if key not in _beds:
