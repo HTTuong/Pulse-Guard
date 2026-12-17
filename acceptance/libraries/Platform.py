@@ -9,11 +9,12 @@ import tempfile
 from pathlib import Path
 
 import httpx
-from robot.api import logger
+from robot.api import SkipExecution, logger
 from robot.api.deco import keyword, library
 
 from acceptance.libraries import state
 from tests.system.harness import System
+from tests.system.toxiproxy import ToxiproxyMissing
 
 
 @library(scope="GLOBAL", auto_keywords=False)
@@ -31,13 +32,18 @@ class Platform:
         state.end_test()
 
     @keyword("Start PulseGuard")
-    def start_pulseguard(self, admin_url: str) -> None:
+    def start_pulseguard(self, admin_url: str, database_proxy: bool = False) -> None:
         """Make a new database, run the migrations and start the backend, with one unit W1 and
-        an admin, a nurse and a technician. `admin_url` is the PostgreSQL server to use."""
+        an admin, a nurse and a technician. `admin_url` is the PostgreSQL server to use. With
+        `database_proxy` the backend reaches the database through a link that a test can cut
+        (lesson 26/01); the suite then needs Toxiproxy and is skipped without it."""
         self._workdir = tempfile.TemporaryDirectory(prefix="pulseguard-acceptance-")
         system = System(admin_url, Path(self._workdir.name))
         state.start(system)
-        system.up()
+        try:
+            system.up(database_proxy=database_proxy)
+        except ToxiproxyMissing as problem:
+            raise SkipExecution(str(problem)) from None
 
     @keyword("Stop PulseGuard")
     def stop_pulseguard(self) -> None:
@@ -68,3 +74,27 @@ class Platform:
         answer = httpx.get(f"{state.current().base_url}/api/v1{path}", timeout=5)
         assert answer.status_code == 401, f"{path}: {answer.status_code} {answer.text}"
         assert answer.headers["content-type"].startswith("application/problem+json")
+
+    @keyword("The API Should Say The Database Is Unavailable")
+    def the_api_says_the_database_is_unavailable(self) -> None:
+        """A nurse's request gets 503 with a problem document that names the cause and says when
+        to try again, and shows no SQL, no address and no stack trace (F-18)."""
+        system = state.current()
+        answer = httpx.get(
+            f"{system.base_url}/api/v1/units",
+            headers={"Authorization": f"Bearer {system.tokens['nurse']}"}, timeout=15,
+        )  # fmt: skip
+        assert answer.status_code == 503, f"{answer.status_code} {answer.text}"
+        assert answer.headers["content-type"].startswith("application/problem+json")
+        assert answer.json()["code"] == "DATABASE_UNAVAILABLE", answer.text
+        assert int(answer.headers["retry-after"]) > 0, dict(answer.headers)
+        for leak in ("psycopg", "Traceback", "127.0.0.1", "SELECT", "postgresql"):
+            assert leak not in answer.text, f"the answer shows {leak}: {answer.text}"
+
+    @keyword("The Health Check Should Say The Database Is Unreachable")
+    def the_health_check_says_unreachable(self) -> None:
+        """The health answer is 503 and says which part is down: what a container check sees."""
+        answer = httpx.get(f"{state.current().base_url}/api/v1/health", timeout=15)
+        assert answer.status_code == 503, f"{answer.status_code} {answer.text}"
+        body = answer.json()
+        assert (body["status"], body["database"]) == ("degraded", "unreachable"), body

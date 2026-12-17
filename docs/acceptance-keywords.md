@@ -10,9 +10,11 @@ Platform: start and stop the whole system for a suite, and look at it from outsi
 |---|---|
 | `A Request Without A Token Should Be Refused` | A call to the path with no token gets 401 and a problem document, never data. |
 | `Log What The Processes Said` | For a failed test: the last lines each process wrote, in the log file of the run. |
-| `Start PulseGuard` | Make a new database, run the migrations and start the backend, with one unit W1 and an admin, a nurse and a technician. `admin_url` is the PostgreSQL server to use. |
+| `Start PulseGuard` | Make a new database, run the migrations and start the backend, with one unit W1 and an admin, a nurse and a technician. `admin_url` is the PostgreSQL server to use. With `database_proxy` the backend reaches the database through a link that a test can cut (lesson 26/01); the suite then needs Toxiproxy and is skipped without it. |
 | `Stop PulseGuard` | Stop every process it started and drop the database. |
+| `The API Should Say The Database Is Unavailable` | A nurse's request gets 503 with a problem document that names the cause and says when to try again, and shows no SQL, no address and no stack trace (F-18). |
 | `The Backend Should Be Healthy` | The health answer says the backend and its database are both fine. |
+| `The Health Check Should Say The Database Is Unreachable` | The health answer is 503 and says which part is down: what a container check sees. |
 
 ## WardLibrary
 
@@ -108,8 +110,15 @@ FaultLibrary: the network between the devices and the backend, broken on purpose
 | `The Backend Is Switched On Again` | Starts it again on the same port and the same database, and waits until it answers. |
 | `The Backend Loses Power` | Kills the backend process with no cleanup (SIGKILL), as when a container is killed or the power goes: whatever was not committed to the database is gone. |
 | `The Backend Stays Down For ${seconds} Seconds` | A duration the test means, and a check that the backend really is down all that time. |
+| `The Database Comes Back` | New connections are accepted again, on the same address. |
+| `The Database Goes Down` | Every connection of the backend to PostgreSQL is closed and new ones are refused, as when the database server stops or its network goes. The PostgreSQL server itself is not touched; the suite must have been started with a database that can be cut. |
+| `The Database Goes Silent` | Connections stay open and nothing passes either way: a database that hangs, not one that refuses. The backend cannot tell it from a slow one. |
+| `The Database Stays Down For ${seconds} Seconds` | A duration the test means, and a check that the backend really cannot reach the database all that time (its health answer says so). |
+| `The Monitor Of ${patient} Should Be Holding No Readings` | Everything it was given has been named by the backend: its buffer waits for nothing. |
+| `The Monitor Of ${patient} Should Have Been Told 503` | What the backend said to the monitor's forward was 503 and its code, not 500. |
 | `The Monitor Of ${patient} Should Have Been Told Of Duplicates` | The backend answered 'duplicate' for readings it already had: the batch was sent again after its first answer was lost. |
 | `The Monitor Of ${patient} Should Have Kept Its Readings` | A forward failed, the monitor waited, and a later one got through. |
+| `The Monitor Of ${patient} Should Hold ${count} Readings Or More` | In its buffer file, readings that no answer from the backend has named yet. |
 | `The Network Of ${patient} Can Be Disturbed` | Puts Toxiproxy on the sensor link and the backend link of her bed. It comes before the monitor is switched on, because the monitor is told the proxy's address when it starts. |
 | `The Readings Of ${patient} Should Be In Measured Order` | For each sensor, a higher number was measured at a later or equal time. |
 | `The Sensor Of ${patient} Should Have Dropped No Reading` | After it ended: its outbox never overflowed, so it kept all it had not been answered. |

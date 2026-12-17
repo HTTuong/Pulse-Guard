@@ -1,13 +1,13 @@
 # Fault injection: what is broken, where, and what must still be true
 
-Lesson 22/01 (d274). This is the design of the fault tests of lessons 23/01 to 25/01. The decision
+Lesson 22/01 (d274). This is the design of the fault tests of lessons 23/01 to 27/01. The decision
 about retrying is in [ADR-004](adr/ADR-004-retry-strategy.md). The risks it answers are
-R-REC-01 to R-REC-05 in [risk-analysis.md](risk-analysis.md).
+R-REC-01 to R-REC-06 in [risk-analysis.md](risk-analysis.md).
 
 ## Where faults go
 
 ```
-sensor --[link A: sensor-<monitor>]--> monitor --[link B: backend-<monitor>]--> backend --> database
+sensor --[link A: sensor-<monitor>]--> monitor --[link B: backend-<monitor>]--> backend --[link C: database]--> PostgreSQL
    process kill ^                     process kill ^                  process kill ^
 ```
 
@@ -15,6 +15,11 @@ sensor --[link A: sensor-<monitor>]--> monitor --[link B: backend-<monitor>]--> 
   to A's port, the monitor is told B's URL as its backend. Nothing in PulseGuard knows they exist.
   `System.links(bed)` makes both for one bed and must be called before the monitor and the sensor
   start.
+- **Link C** (lesson 26/01) is between the backend and PostgreSQL. Only the backend uses it
+  (`System.up(database_proxy=True)`); the migrations, the CLI and a test's own checks go to the
+  database directly. Cutting it is "the database is down" without stopping the PostgreSQL server
+  that other tests and other suites share; the backend sees a refused connection, as it would
+  from a stopped server.
 - **Processes** are killed with SIGKILL (no cleanup runs, as when the power goes) and started
   again with the same arguments, the same port and the same database or buffer file.
 - There is no container runtime in this environment and the system is not in containers, so
@@ -64,6 +69,8 @@ names a lesson that is over and a suite that does not exist.
 | FI-10 | A sensor that stops and starts again | the sensor process | it ends, or SIGKILL, then starts with its state file | SENSOR_LOST (medium) is dated exactly 15 s after its last reading and the ward shows the sensor LOST; it ends by itself (DATA_BACK) exactly 15 s after the first reading back; the numbers go on from the last one and none is used twice; after a graceful stop no reading is missing, after SIGKILL at most the 2 not yet answered | REQ-ALM-05, REQ-CON-05, P-14, R-REC-03 | 24/01 `07_device_reconnect` |
 | FI-11 | A monitor that stops and starts again | the monitor process | SIGKILL, then start with its buffer file | MONITOR_LOST (high) is dated 15 s after the monitor's last call (15 to 21 s after the last reading); after the monitor is back the alarm stays ACTIVE with its condition cleared until a nurse acknowledges it (ACKNOWLEDGED_AFTER_CLEAR); every reading measured meanwhile is stored once | REQ-ALM-04, REQ-ALM-05, REQ-CON-03, R-REC-01, R-REC-05 | 24/01 `07_device_reconnect` |
 | FI-12 | The backend dies while readings arrive | the backend process | SIGKILL after the first readings, 15 s or 10 s down, restart on the same port and database | every reading is stored once, none missing, in measured order, and the monitor kept its batches while it was down; an alarm that was open stays open, exactly once, with a consistent history, and a nurse can still acknowledge it | REQ-CON-03, REQ-ALM-02, R-REC-01, R-REC-04 | 25/01 `08_backend_restart` |
+| FI-13 | The database refuses connections | the backend to PostgreSQL (link C) | `cut()` for 20 s, `restore()` | the API answers 503 `DATABASE_UNAVAILABLE` with `Retry-After`, never 500 (F-18), and no SQL or address; the health check answers 503; the monitor holds the readings in its buffer, is told 503, and after the database is back its buffer is empty and every reading is stored once, in order. The backend heard no heartbeat for more than 15 s, so MONITOR_LOST (high) is raised and waits for a nurse (F-19) | REQ-CON-03, REQ-ALM-05, R-REC-01, R-REC-05 | 26/01 `09_database_unavailable` |
+| FI-14 | The database hangs | the backend to PostgreSQL (link C) | `timeout` 0 both ways for 20 s | the backend cannot tell it from a slow database: requests wait, the monitor gives up on each after 10 s and keeps its readings; after the database answers again its buffer is empty and every reading is stored once, in order (what the waiting requests stored is answered `duplicate` to the resend) | REQ-CON-03, R-REC-01 | 26/01 `09_database_unavailable` |
 
 ## How each test is built
 
@@ -81,6 +88,8 @@ against a product with the recovery broken on purpose (a mutant).
 
 ## What this does not cover
 
+- A database that hangs for longer than the monitor's wait: the backend's requests have no read timeout (F-20). FI-14 shows that nothing is lost, not that the backend stays responsive for a long hang.
+- The PostgreSQL server itself stopping, or its disk full. Link C makes the server unreachable; it does not make it fail.
 - Packet loss, reordering and corruption below TCP.
 - Two faults at once on different links, except where a row says so.
 - A debounce timer that is running while the backend dies (the second half of R-REC-04): the test of FI-12 kills the backend with an alarm already open, not one that is still counting.

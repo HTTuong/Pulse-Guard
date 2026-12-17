@@ -154,6 +154,7 @@ class System:
     processes: dict[str, Process] = field(default_factory=dict)
     tokens: dict[str, str] = field(default_factory=dict)
     toxiproxy: Any = None  # a tests.system.toxiproxy.Toxiproxy, once a test asks for links
+    database_proxied: bool = False  # the backend reaches PostgreSQL through a link (26/01)
 
     # ---- start and stop -----------------------------------------------------------------
 
@@ -170,7 +171,10 @@ class System:
         assert done.returncode == 0, f"{args}: {done.stdout}{done.stderr}"
         return done.stdout
 
-    def up(self) -> None:
+    def up(self, database_proxy: bool = False) -> None:
+        """Make the database and start the backend. With `database_proxy` the backend reaches
+        PostgreSQL through a Toxiproxy link named "database" (lesson 26/01), so that the database
+        can be made unreachable without stopping the PostgreSQL server other tests share."""
         base = make_url(self.admin_url)
         name = f"pulseguard_system_{uuid.uuid4().hex[:12]}"
         admin = create_engine(base, isolation_level="AUTOCOMMIT")
@@ -187,10 +191,15 @@ class System:
         )  # fmt: skip
         self.port = free_port()
         self.base_url = f"http://127.0.0.1:{self.port}"
+        backend_env = self.env()
+        if database_proxy:
+            link = self.database_link(base.port or 5432)
+            through = make_url(self.database_url).set(host="127.0.0.1", port=link.port)
+            backend_env["PULSEGUARD_DATABASE_URL"] = through.render_as_string(hide_password=False)
         self.processes["backend"] = Process(
             "backend",
             [sys.executable, "-m", "uvicorn", "pulseguard.main:app", "--port", str(self.port)],
-            self.env(), self.workdir,
+            backend_env, self.workdir,
         )  # fmt: skip
         self.start_backend()
         self.tokens["admin"] = self.login("admin@example.com")
@@ -294,6 +303,16 @@ class System:
             self.toxiproxy.link(f"sensor-{bed.monitor}", bed.monitor_port),
             self.toxiproxy.link(f"backend-{bed.monitor}", self.port),
         )
+
+    def database_link(self, postgres_port: int) -> Any:
+        """The link between the backend and PostgreSQL (lesson 26/01). Only the backend uses it:
+        the migrations, the CLI and the checks of a test go to the database directly."""
+        from tests.system.toxiproxy import Toxiproxy
+
+        if self.toxiproxy is None:
+            self.toxiproxy = Toxiproxy(self.workdir).start()
+        self.database_proxied = True
+        return self.toxiproxy.link("database", postgres_port)
 
     def link(self, name: str) -> Any:
         if self.toxiproxy is None or name not in self.toxiproxy.links:

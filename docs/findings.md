@@ -308,3 +308,33 @@ No numbered finding: the tests were written first and failed for the right reaso
 - **What it means.** Inserts that conflict on an exclusion constraint wait for each other, and PostgreSQL breaks a cycle by aborting some of them with a deadlock error. I did not look this up in the PostgreSQL documentation and could not reproduce it in 12 runs here, so the explanation is from the CI log only. The rule itself held: one row, one winner, no overlap.
 - **The change.** The test now asks for one winner, losers refused by the constraint or by a detected deadlock, and exactly one `bed_stay` row for the bed. The other four races (unique indexes) are unchanged.
 - **Not checked.** Whether two nurses admitting two patients to one bed at the same instant can get a 500 from a deadlock through the API. The API test with 10 parallel admissions to one bed (`tests/sessions/test_admission.py`) passes and gives 201 once and 409 BED_OCCUPIED nine times, but a deadlock may be rare enough not to show in it.
+
+## F-18: a database that could not be reached was answered as 500 `INTERNAL`, the same as a bug
+
+- Found: 2026-12-17, d278 (lesson 26/01), by the first fault test with the database cut (link C of `docs/fault-injection.md`). `GET /health` said 503 `degraded`, every other path said 500 `INTERNAL`. The unit test `test_unexpected_error_is_500_without_internals` had written this down as the wanted result.
+- Steps: cut the link between the backend and PostgreSQL; ask any path that needs the database.
+- Result: 500, the same body as for a defect. A client cannot tell "try again in a moment" from "the code is broken", and a person on call is told the backend is faulty when only its database is away. The monitor's forwarder kept the batch either way (it keeps on any 5xx), so no reading was lost.
+- Severity: Medium. Nothing was lost; the answer was wrong for every client that is not the monitor, and for whoever reads the logs.
+- Fix: a connection failure of the database (`OperationalError`, `InterfaceError`) is 503 `DATABASE_UNAVAILABLE` with `Retry-After: 5`, a problem document with no SQL, address or driver in it, and a warning in the log. A real defect is still 500. `docs/api.md` lists the code.
+- Tests: `tests/test_errors.py` (503 and its body; a real bug is still 500), suite `09_database_unavailable` (over a real connection: the API, the health check, and the monitor's log say 503, never 500). A mutant that restores the generic 500 fails both.
+
+## F-19: after a database outage longer than 15 s the backend raises technical alarms for devices that were fine
+
+- Found: 2026-12-17, d278 (lesson 26/01), in the same run. Not fixed; the decision is the product owner's (see below).
+- Steps: a monitor and a sensor work; cut the database for 20 s; restore it.
+- Result:
+  - The monitor's calls failed with 503, so the backend stored no call for 20 s. When the database came back it raised MONITOR_LOST (high) for a monitor that had been working all along, dated 15 s after its last stored call. It is latched: it stays until a nurse acknowledges it (REQ-ALM-04).
+  - The monitor waits up to 30 s between tries (ADR-004), so for up to that long after the database is back the backend still holds no new readings. A sweep in that time found the sensor silent and raised SENSOR_LOST (medium); when the buffer arrived the alarm was resolved `DATA_BACK` in the same instant (`started_at` equal to `resolved_at`). Seen in one run of a probe; whether it appears depends on the timing of the sweep and the monitor's backoff, so the suite does not assert it.
+  - No reading was lost and the readings are continuous in measured time; only the alarms are wrong.
+- Why it follows the rules: REQ-ALM-05 says an alarm is raised when a device sends no heartbeat or data for 15 s, and "sends" is measured on what the backend **stored**. The backend cannot tell "the device was silent" from "I could not write".
+- Severity: Medium for one ward, higher for several: every monitor of the ward raises a high alarm at the same moment, which is alarm fatigue (R-ALM-04) at the moment the nurses most need to trust the screen.
+- Options, not decided: (a) a grace period after the sweep itself had a gap (the sweep runs every second, so a gap of its own is known) during which silence is not raised, at the price of a real loss being shown up to the grace later; (b) raise, but resolve at once and never latch an alarm whose silence was the backend's; (c) leave as is and write it in the operating notes. The test of FI-13 states the present behaviour (one MONITOR_LOST, latched, acknowledged by a nurse) so that a change is a deliberate one.
+- Related: R-REC-06, R-REC-05.
+
+## F-20: a database that hangs hangs the backend's requests, with no limit
+
+- Found: 2026-12-17, d278, by the second fault of the lesson (a silent link, FI-14). Not fixed.
+- Steps: put `timeout 0` on both directions of the link between the backend and PostgreSQL, then call `GET /health`.
+- Result: no answer in 40 s (the client's limit). A new connection fails after 2 s (`connect_timeout`), but a connection that is already open and silent is waited on for ever: the driver has no read timeout, and the server-side `statement_timeout` cannot help when the server is not reachable. The monitor gives up after 10 s and sends again, and the requests that waited complete when the link is back, so every reading is stored once (the resend is answered `duplicate`). The backend works again as soon as the link does.
+- Severity: Low to Medium. The data is safe. Each hung request holds one worker thread; with the ward's few monitors the limit of 40 threads is not near, but a long hang with many monitors could use them all.
+- Not fixed because a limit that works for a silent peer needs a keepalive or a watchdog around each call, and a PostgreSQL that hangs for minutes without closing the connection is rare. `tcp_user_timeout` and keepalive settings would end a dead host, not a silent proxy. Written in `docs/fault-injection.md` as a known limit.

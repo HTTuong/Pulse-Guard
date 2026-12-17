@@ -73,6 +73,10 @@ def end_test() -> None:
     for name, process in _current.processes.items():
         if name not in _running_before_test:
             process.kill()
+    if _current.database_proxied:  # a test that failed with the database cut or silent
+        database = _current.link("database")
+        database.clear()
+        database.restore()
     backend = _current.processes.get("backend")
     if backend is not None and not backend.alive:
         _current.start_backend()  # a test that killed it and failed before starting it again

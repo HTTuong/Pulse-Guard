@@ -10,9 +10,14 @@ Library           acceptance.libraries.MonitorLibrary
 Library           acceptance.libraries.AlarmLibrary
 Library           acceptance.libraries.FaultLibrary
 
+*** Variables ***
+${DATABASE_CAN_BE_CUT}    ${FALSE}
+
 *** Keywords ***
 Start The System For This Suite
-    Start PulseGuard    ${ADMIN_URL}
+    [Documentation]    A suite that cuts the database says `${DATABASE_CAN_BE_CUT}    ${TRUE}`
+    ...    in its own Variables section (lesson 26/01).
+    Start PulseGuard    ${ADMIN_URL}    database_proxy=${DATABASE_CAN_BE_CUT}
 
 Stop The System
     Stop PulseGuard

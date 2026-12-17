@@ -88,6 +88,7 @@ class FakeSystem:
     statuses: dict[str, int] = field(default_factory=dict)  # path -> status of a call to it
     tokens: dict[str, str] = field(default_factory=dict)
     base_url: str = "http://127.0.0.1:1"
+    database_proxied: bool = False
 
     def equipped_bed(self, number: int, sensors: dict[str, str], given_name: str = "Test") -> Bed:
         bed = Bed(f"session-{number}", f"SN-PM-{number:04d}", 9000 + number, "credential", sensors,

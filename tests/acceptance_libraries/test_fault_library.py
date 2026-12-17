@@ -43,6 +43,9 @@ class FakeLink:
     def remove(self, toxic: str) -> None:
         self.done.append(("remove", toxic))
 
+    def clear(self) -> None:
+        self.done.append(("clear", None))
+
 
 class Backend(FakeProcess):
     """The backend process: alive until it is killed, alive again when it is started."""
@@ -65,6 +68,8 @@ class Network(FakeSystem):
     missing: bool = False
     answering: bool = True  # whether /health is answered
     readings_of: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    workdir: Path = Path(".")
+    database_proxied: bool = False
 
     def links(self, bed: Bed) -> tuple[FakeLink, FakeLink]:
         if self.missing:
@@ -343,3 +348,103 @@ def test_a_test_that_left_the_backend_dead_does_not_leave_it_so_for_the_next_one
     assert backend.alive  # the end of the test brought it back
     state.end_test()  # and a backend that is up is left alone
     assert backend.starts_seen == 1
+
+
+# ---- the database (lesson 26/01) -------------------------------------------------------------
+
+
+def with_database(network: Network) -> FakeLink:
+    network.made["database"] = FakeLink("database")
+    network.database_proxied = True
+    return network.made["database"]
+
+
+def test_the_database_goes_down_by_cutting_its_link_and_comes_back_clean(
+    network: Network,
+) -> None:
+    database = with_database(network)
+    FaultLibrary().the_database_goes_down()
+    FaultLibrary().the_database_comes_back()
+    assert database.done == [("cut", None), ("clear", None), ("restore", None)]
+
+
+def test_a_silent_database_is_silent_in_both_directions_and_comes_back(network: Network) -> None:
+    database = with_database(network)
+    FaultLibrary().the_database_goes_silent()
+    added = [what for kind, what in database.done if kind == "add"]
+    assert sorted(stream for _, stream, _, _ in added) == ["downstream", "upstream"]
+    assert all(
+        kind == "timeout" and attributes == {"timeout": 0} for kind, _, _, attributes in added
+    )
+
+
+def test_a_suite_that_did_not_ask_for_a_cuttable_database_is_told_how_to_ask(
+    network: Network,
+) -> None:
+    with pytest.raises(AssertionError, match="DATABASE_CAN_BE_CUT"):
+        FaultLibrary().the_database_goes_down()
+
+
+def test_the_wait_for_a_database_that_is_down_fails_when_the_backend_reaches_it(
+    network: Network,
+) -> None:
+    with_backend(network)
+    network.answering = False
+    FaultLibrary().the_database_stays_down("1")
+    network.answering = True
+    with pytest.raises(AssertionError, match="reached the database while it was cut"):
+        FaultLibrary().the_database_stays_down("1")
+
+
+def test_a_monitor_must_have_been_told_503_with_the_code_and_never_500(network: Network) -> None:
+    bed = admitted(network)
+    monitor = FakeProcess("monitor")
+    network.processes[f"monitor-{bed.monitor}"] = monitor
+    with pytest.raises(AssertionError, match="never told 503"):
+        FaultLibrary().the_monitor_was_told_503("Anna")
+    monitor.events.append(("forward_failed", {"status": 500, "code": "INTERNAL"}))
+    with pytest.raises(AssertionError, match="never told 503"):
+        FaultLibrary().the_monitor_was_told_503("Anna")
+    monitor.events.append(("forward_failed", {"status": 503, "code": "DATABASE_UNAVAILABLE"}))
+    with pytest.raises(AssertionError, match="answered 500"):
+        FaultLibrary().the_monitor_was_told_503("Anna")
+    monitor.events.remove(("forward_failed", {"status": 500, "code": "INTERNAL"}))
+    FaultLibrary().the_monitor_was_told_503("Anna")
+
+
+def buffer_of(network: Network, bed: Bed, waiting: int, forwarded: int) -> None:
+    import sqlite3
+
+    path = network.workdir / f"{bed.monitor}.sqlite3"
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE reading (device TEXT, seq INTEGER, forwarded INTEGER)")
+        rows = [("d", n, 0) for n in range(waiting)] + [("d", 100 + n, 1) for n in range(forwarded)]
+        db.executemany("INSERT INTO reading VALUES (?, ?, ?)", rows)
+    db.close()
+
+
+def test_the_monitor_counts_only_the_readings_the_backend_has_not_named(
+    network: Network, tmp_path: Path
+) -> None:
+    network.workdir = tmp_path
+    bed = admitted(network)
+    buffer_of(network, bed, waiting=7, forwarded=30)
+    FaultLibrary().the_monitor_is_holding("Anna", "7")
+    with pytest.raises(AssertionError, match="holds 7, not 8"):
+        FaultLibrary().the_monitor_is_holding("Anna", "8")
+    with pytest.raises(AssertionError, match="to hold nothing, but found 7"):
+        FaultLibrary().the_monitor_holds_nothing("Anna")
+
+
+def test_a_monitor_with_nothing_waiting_holds_nothing(network: Network, tmp_path: Path) -> None:
+    network.workdir = tmp_path
+    bed = admitted(network)
+    buffer_of(network, bed, waiting=0, forwarded=30)
+    FaultLibrary().the_monitor_holds_nothing("Anna")
+
+
+def test_the_end_of_a_test_puts_the_database_link_back(network: Network) -> None:
+    database = with_database(network)
+    state.begin_test()
+    state.end_test()
+    assert database.done == [("clear", None), ("restore", None)]

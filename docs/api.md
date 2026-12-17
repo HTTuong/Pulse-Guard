@@ -43,6 +43,7 @@ Errors use Problem Details (RFC 9457), content type `application/problem+json`. 
 | 409 | The request is fine but the current state does not allow it | `PATIENT_HAS_OPEN_SESSION`, `BED_OCCUPIED`, `ALREADY_IN_BED`, `SESSION_CHANGED`, `SESSION_CLOSED`, `DEVICE_NOT_AVAILABLE`, `DEVICE_ASSIGNED`, `DEVICE_RETIRED`, `SESSION_HAS_DEVICE_KIND`, `SERIAL_TAKEN`, `MRN_TAKEN`, `ALARM_NOT_ACTIVE`, `LIMIT_OUTSIDE_ABSOLUTE` |
 | 413 | Ingest batch over 1000 readings or 1 MB | `BATCH_TOO_LARGE` |
 | 500 | A bug; the body never contains a stack trace or SQL | `INTERNAL` |
+| 503 | The database cannot be reached; the same request will work when it is back. `Retry-After` says how many seconds to wait (5). The body never contains a driver message, SQL or an address (F-18) | `DATABASE_UNAVAILABLE` |
 
 - A constraint violation from the database is mapped to its 409 code, never shown as 500; the constraint names in `database.md` are what the mapping uses.
 - The order of checks is fixed: authentication (401), then input (400), then existence (404), then permission (403), then state (409). The same request gets the same status every time, so tests can rely on it.

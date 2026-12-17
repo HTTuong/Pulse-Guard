@@ -12,7 +12,9 @@ lasts 20 s is the thing being tested), so these keywords wait for a time and not
 """
 
 import json
+import sqlite3
 import time
+from contextlib import closing
 from typing import Any
 
 from robot.api import SkipExecution, logger
@@ -42,6 +44,26 @@ def _link(patient: str, which: str) -> Link:
 
 def _lasts(seconds: str | int | float) -> float:
     return float(seconds)
+
+
+def _database() -> Link:
+    try:
+        link: Link = state.current().link("database")
+    except KeyError:
+        raise AssertionError(
+            "The database cannot be cut: give the suite `${DATABASE_CAN_BE_CUT}    ${TRUE}` in "
+            "its Variables section."
+        ) from None
+    return link
+
+
+def _waiting_in_buffer(patient: str) -> int:
+    """Readings in the monitor's own buffer file that are not marked forwarded."""
+    bed = state.bed_of(patient)
+    path = state.current().workdir / f"{bed.monitor}.sqlite3"
+    with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)) as buffer:
+        row = buffer.execute("SELECT COUNT(*) FROM reading WHERE forwarded = 0").fetchone()
+    return int(row[0])
 
 
 def _summary(patient: str) -> dict[str, Any]:
@@ -145,6 +167,68 @@ class FaultLibrary:
     def the_backend_is_switched_on_again(self) -> None:
         """Starts it again on the same port and the same database, and waits until it answers."""
         state.current().start_backend()
+
+    # ---- the database (26/01) ----------------------------------------------------------------
+
+    @keyword("The Database Goes Down")
+    def the_database_goes_down(self) -> None:
+        """Every connection of the backend to PostgreSQL is closed and new ones are refused, as
+        when the database server stops or its network goes. The PostgreSQL server itself is not
+        touched; the suite must have been started with a database that can be cut."""
+        _database().cut()
+
+    @keyword("The Database Comes Back")
+    def the_database_comes_back(self) -> None:
+        """New connections are accepted again, on the same address."""
+        link = _database()
+        link.clear()
+        link.restore()
+
+    @keyword("The Database Goes Silent")
+    def the_database_goes_silent(self) -> None:
+        """Connections stay open and nothing passes either way: a database that hangs, not one that
+        refuses. The backend cannot tell it from a slow one."""
+        link = _database()
+        link.add(toxiproxy.TIMEOUT, UPSTREAM, name="silent-up", timeout=0)
+        link.add(toxiproxy.TIMEOUT, DOWNSTREAM, name="silent-down", timeout=0)
+
+    @keyword("The Database Stays Down For ${seconds} Seconds")
+    def the_database_stays_down(self, seconds: str) -> None:
+        """A duration the test means, and a check that the backend really cannot reach the
+        database all that time (its health answer says so)."""
+        system = state.current()
+        end = time.monotonic() + _lasts(seconds)
+        while time.monotonic() < end:
+            assert not system.healthy(), "the backend reached the database while it was cut"
+            time.sleep(min(1.0, max(0.0, end - time.monotonic())))
+
+    @keyword("The Monitor Of ${patient} Should Have Been Told 503")
+    def the_monitor_was_told_503(self, patient: str) -> None:
+        """What the backend said to the monitor's forward was 503 and its code, not 500."""
+        bed = state.bed_of(patient)
+        process = state.current().processes[f"monitor-{bed.monitor}"]
+        assert process.logged("forward_failed", status=503, code="DATABASE_UNAVAILABLE"), (
+            f"{patient}'s monitor was never told 503 DATABASE_UNAVAILABLE:\n{process.tail()}"
+        )
+        assert not process.logged("forward_failed", status=500), "the backend answered 500"
+
+    @keyword("The Monitor Of ${patient} Should Hold ${count} Readings Or More")
+    def the_monitor_is_holding(self, patient: str, count: str) -> None:
+        """In its buffer file, readings that no answer from the backend has named yet."""
+        waiting = _waiting_in_buffer(patient)
+        assert waiting >= int(count), f"{patient}'s monitor holds {waiting}, not {count}"
+
+    @keyword("The Monitor Of ${patient} Should Be Holding No Readings")
+    def the_monitor_holds_nothing(self, patient: str) -> None:
+        """Everything it was given has been named by the backend: its buffer waits for nothing."""
+
+        def empty() -> tuple[bool, object]:
+            waiting = _waiting_in_buffer(patient)
+            return waiting == 0, waiting
+
+        words.wait_for(
+            empty, state.limit("STORED_TIMEOUT", 60), f"{patient}'s monitor to hold nothing"
+        )
 
     # ---- what the processes say they went through ---------------------------------------------
 
