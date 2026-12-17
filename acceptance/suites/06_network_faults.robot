@@ -26,6 +26,7 @@ A slow answer from the monitor, shorter than the wait for it, changes nothing
     Anna Should Have 30 Stored Readings Of SPO2
     The Sensor Of Anna Should Not Have Sent Readings Again
     No Reading Of Anna Should Be Lost
+    The Stored Readings Of Anna Should Match What Was Sent
     The Readings Of Anna Should Be In Measured Order
 
 A slow answer from the monitor, longer than the wait for it, makes the sensor send again and nothing is stored twice
@@ -43,6 +44,7 @@ A slow answer from the monitor, longer than the wait for it, makes the sensor se
     Anna Should Have 30 Stored Readings Of SPO2
     The Sensor Of Anna Should Have Sent Readings Again
     No Reading Of Anna Should Be Lost
+    The Stored Readings Of Anna Should Match What Was Sent
     The Readings Of Anna Should Be In Measured Order
 
 A silent link between the sensor and the monitor is given up on, and the sensor reconnects
@@ -63,6 +65,7 @@ A silent link between the sensor and the monitor is given up on, and the sensor 
     Anna Should Have 40 Stored Readings Of PR
     Anna Should Have 40 Stored Readings Of SPO2
     No Reading Of Anna Should Be Lost
+    The Stored Readings Of Anna Should Match What Was Sent
     The Readings Of Anna Should Be In Measured Order
 
 A cut link between the sensor and the monitor is joined again by the sensor with no reading lost
@@ -83,6 +86,7 @@ A cut link between the sensor and the monitor is joined again by the sensor with
     Anna Should Have 40 Stored Readings Of PR
     Anna Should Have 40 Stored Readings Of SPO2
     No Reading Of Anna Should Be Lost
+    The Stored Readings Of Anna Should Match What Was Sent
     The Readings Of Anna Should Be In Measured Order
 
 A slow backend link delays the readings and loses none
@@ -99,6 +103,7 @@ A slow backend link delays the readings and loses none
     Anna Should Have 30 Stored Readings Of PR
     Anna Should Have 30 Stored Readings Of SPO2
     No Reading Of Anna Should Be Lost
+    The Stored Readings Of Anna Should Match What Was Sent
     The Readings Of Anna Should Be In Measured Order
 
 A silent link between the monitor and the backend is waited out with every reading kept
@@ -117,6 +122,7 @@ A silent link between the monitor and the backend is waited out with every readi
     Anna Should Have 35 Stored Readings Of SPO2
     The Monitor Of Anna Should Have Kept Its Readings
     No Reading Of Anna Should Be Lost
+    The Stored Readings Of Anna Should Match What Was Sent
     The Readings Of Anna Should Be In Measured Order
 
 A cut link between the monitor and the backend is waited out with every reading kept
@@ -133,6 +139,7 @@ A cut link between the monitor and the backend is waited out with every reading 
     Anna Should Have 35 Stored Readings Of SPO2
     The Monitor Of Anna Should Have Kept Its Readings
     No Reading Of Anna Should Be Lost
+    The Stored Readings Of Anna Should Match What Was Sent
     The Readings Of Anna Should Be In Measured Order
 
 An answer of the backend lost on the way back makes the monitor send again and nothing is stored twice
@@ -151,4 +158,5 @@ An answer of the backend lost on the way back makes the monitor send again and n
     Anna Should Have 35 Stored Readings Of SPO2
     The Monitor Of Anna Should Have Been Told Of Duplicates
     No Reading Of Anna Should Be Lost
+    The Stored Readings Of Anna Should Match What Was Sent
     The Readings Of Anna Should Be In Measured Order

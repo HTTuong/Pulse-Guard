@@ -45,6 +45,7 @@ A database that is down is told to clients as 503, the monitor keeps its reading
     The Monitor Of Anna Should Have Kept Its Readings
     The Sensor Of Anna Should Have Dropped No Reading
     No Reading Of Anna Should Be Lost
+    The Stored Readings Of Anna Should Match What Was Sent
     The Readings Of Anna Should Be In Measured Order
     The Backend Should Be Healthy
     Anna Should Have Exactly 1 MONITOR_LOST Alarms
@@ -74,5 +75,6 @@ A database that hangs instead of refusing delays the monitor, but nothing is los
     The Monitor Of Anna Should Be Holding No Readings
     The Sensor Of Anna Should Have Dropped No Reading
     No Reading Of Anna Should Be Lost
+    The Stored Readings Of Anna Should Match What Was Sent
     The Readings Of Anna Should Be In Measured Order
     The Backend Should Be Healthy

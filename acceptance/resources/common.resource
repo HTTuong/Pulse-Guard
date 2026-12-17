@@ -9,6 +9,7 @@ Library           acceptance.libraries.DeviceLibrary
 Library           acceptance.libraries.MonitorLibrary
 Library           acceptance.libraries.AlarmLibrary
 Library           acceptance.libraries.FaultLibrary
+Library           acceptance.libraries.ConsistencyLibrary
 
 *** Variables ***
 ${DATABASE_CAN_BE_CUT}    ${FALSE}

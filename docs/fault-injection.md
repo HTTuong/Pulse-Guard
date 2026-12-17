@@ -71,6 +71,18 @@ names a lesson that is over and a suite that does not exist.
 | FI-12 | The backend dies while readings arrive | the backend process | SIGKILL after the first readings, 15 s or 10 s down, restart on the same port and database | every reading is stored once, none missing, in measured order, and the monitor kept its batches while it was down; an alarm that was open stays open, exactly once, with a consistent history, and a nurse can still acknowledge it | REQ-CON-03, REQ-ALM-02, R-REC-01, R-REC-04 | 25/01 `08_backend_restart` |
 | FI-13 | The database refuses connections | the backend to PostgreSQL (link C) | `cut()` for 20 s, `restore()` | the API answers 503 `DATABASE_UNAVAILABLE` with `Retry-After`, never 500 (F-18), and no SQL or address; the health check answers 503; the monitor holds the readings in its buffer, is told 503, and after the database is back its buffer is empty and every reading is stored once, in order. The backend heard no heartbeat for more than 15 s, so MONITOR_LOST (high) is raised and waits for a nurse (F-19) | REQ-CON-03, REQ-ALM-05, R-REC-01, R-REC-05 | 26/01 `09_database_unavailable` |
 | FI-14 | The database hangs | the backend to PostgreSQL (link C) | `timeout` 0 both ways for 20 s | the backend cannot tell it from a slow database: requests wait, the monitor gives up on each after 10 s and keeps its readings; after the database answers again its buffer is empty and every reading is stored once, in order (what the waiting requests stored is answered `duplicate` to the resend) | REQ-CON-03, R-REC-01 | 26/01 `09_database_unavailable` |
+| FI-15 | Five faults one after the other | sensor link, backend link, the backend's answers, the backend process, link C | 8 s each with 6 s between, one sensor measuring 110 s | what the sensor wrote down and what the database holds are equal, reading by reading: nothing missing, nothing extra, no seq twice, no value or time different; the monitor was told `duplicate` for what it sent again. A repeat of the whole stream, also with changed values, is answered `duplicate` or `SEQ_CONFLICT` and changes nothing | REQ-CON-02, REQ-CON-03, REQ-MEA-03, R-ORD-01, R-ORD-04 | 27/01 `10_data_consistency` |
+
+## The check after every fault
+
+From lesson 27/01 the fault suites do not stop at "N readings are stored". Each sensor writes a
+ledger as it measures (`--ledger`, one JSON line per reading, before it can be sent) and
+`The Stored Readings Of Anna Should Match What Was Sent` compares it with the `measurement` rows of
+the database, asked directly and not through the API: every `seq` present once, with the same
+parameter, value and measured time, and no row the sensor never measured. A sensor that was killed
+loses what it had not yet had answered, so `missing=2` allows that and nothing else. The numbers of
+a run (measured, rows, how often the monitor was told `duplicate`) are checked to add up and
+written to the log; the measured ones are in [risk-analysis.md](risk-analysis.md#evidence-a-repeat-is-harmless-in-numbers-lesson-2701).
 
 ## How each test is built
 

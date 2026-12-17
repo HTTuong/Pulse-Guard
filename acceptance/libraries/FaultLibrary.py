@@ -168,6 +168,12 @@ class FaultLibrary:
         """Starts it again on the same port and the same database, and waits until it answers."""
         state.current().start_backend()
 
+    @keyword("The System Is Left Alone For ${seconds} Seconds")
+    def the_system_is_left_alone(self, seconds: str) -> None:
+        """Nothing is done, so that what the last fault started can run its course: the waits of
+        a retry, the time a monitor needs to deliver what it kept. A duration the test means."""
+        time.sleep(_lasts(seconds))
+
     # ---- the database (26/01) ----------------------------------------------------------------
 
     @keyword("The Database Goes Down")

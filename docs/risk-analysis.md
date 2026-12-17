@@ -40,7 +40,7 @@ Likelihood is an estimate made before the code exists: High where the behavior d
 | R-ISO-03 | Staff see or act on patients of another unit, or a technician sees vital signs | High | Medium | P2 | REQ-ACC-02, REQ-SES-04 | API (role by endpoint matrix), E2E |
 | R-STALE-01 | An old value is shown as current after a sensor stops, so a patient looks stable when nothing is measured | Critical | High | P1 | REQ-VIEW-01, REQ-CON-05, REQ-ALM-05 | U, SIM, E2E |
 | R-STALE-02 | A closed session's values or alarms are still shown as current | High | Medium | P2 | REQ-SES-03, REQ-ALM-08 | API, E2E |
-| R-ORD-01 | Duplicate readings after a resend are stored twice, inflate the history or raise a second alarm | Medium | High | P2 | REQ-MEA-03, REQ-CON-02, REQ-ALM-02 | U, PR, SIM |
+| R-ORD-01 | Duplicate readings after a resend are stored twice, inflate the history or raise a second alarm | Medium | High | P2 | REQ-MEA-03, REQ-CON-02, REQ-ALM-02 | U, PR, SIM. Measured, not only argued: see "Evidence" below |
 | R-ORD-02 | Readings arriving out of order make an old value the current one, or make the alarm engine raise or resolve on the wrong data | High | High | P1 | REQ-MEA-04, REQ-ALM-01, REQ-ALM-04 | U, PB, SIM. d243: the engine decides in measured order and skips a reading older than one it has already judged; such a reading is stored but raises nothing, so the monitor must forward in measured order (REQ-CON-03) |
 | R-ORD-03 | Device clock skew puts readings in the future or far past, so ordering and staleness are wrong | High | Medium | P2 | REQ-MEA-05, REQ-VIEW-01 | U, SIM |
 | R-ORD-04 | A sensor restarts its sequence numbers, so its new readings are taken for duplicates and silently thrown away | Critical | Medium | P1 | REQ-MEA-03 | U, PR, SIM. Found while writing `protocol.md` (P-14): a duplicate needs the same content, not only the same seq |
@@ -51,7 +51,7 @@ Likelihood is an estimate made before the code exists: High where the behavior d
 | R-ALM-05 | Band edges are off by one, for example SpO2 92 treated as high instead of medium | High | Medium | P2 | REQ-ALM-01, default limits table | U (every band edge on both sides) |
 | R-ALM-06 | A limit outside the absolute limits is accepted, or a limit change does not apply, so a patient is monitored against the wrong range | Critical | Low | P2 | REQ-ALM-06 | U, API |
 | R-ALM-07 | A missing parameter is treated as normal and resolves an alarm, or a gap raises a false physiological alarm | High | Medium | P2 | REQ-ALM-05 | U, SIM |
-| R-REC-01 | Readings are lost while the backend or the network is down, or are not forwarded after recovery | Critical | High | P1 | REQ-CON-02, REQ-CON-03 | SIM, PR |
+| R-REC-01 | Readings are lost while the backend or the network is down, or are not forwarded after recovery | Critical | High | P1 | REQ-CON-02, REQ-CON-03 | SIM, PR. Measured after faults: see "Evidence" below |
 | R-REC-02 | A device stops trying to reconnect, or reconnects in a tight loop that overloads the backend | High | Medium | P2 | REQ-CON-04 | SIM |
 | R-REC-03 | A lost sensor or monitor does not raise a technical alarm, or the alarm does not resolve after recovery | Critical | Medium | P1 | REQ-ALM-05, REQ-CON-05 | U, SIM, E2E |
 | R-REC-04 | After a backend restart, alarm state or debounce timers are lost, so an active alarm disappears or a condition starts counting again | High | Medium | P2 | REQ-ALM-01, REQ-ALM-04 | SIM, API |
@@ -65,6 +65,40 @@ Likelihood is an estimate made before the code exists: High where the behavior d
 | R-PERF-01 | Under 50 sessions the alarm latency grows or readings are dropped | High | Medium | P2 | REQ-NFR-01, REQ-NFR-02 | LOAD |
 | R-TEST-01 | Timing based tests are flaky, so real failures are dismissed as noise | Medium | High | P2 | REQ-NFR-03 | All groups: an injectable clock and seeded simulator instead of real waiting |
 | R-DATA-01 | Real personal data ends up in fixtures, logs or screenshots | Medium | Low | P3 | REQ-NFR-04 | Factories with generated names; review of logs |
+
+## Evidence: a repeat is harmless, in numbers (lesson 27/01)
+
+The claim of ADR-004 is that a reading may reach the backend more than once and is stored once. It
+was argued in d274 and exercised by the fault suites; this is what it looks like measured. Each
+sensor writes every reading to a ledger as it measures it (`--ledger`); after the run the ledger is
+compared, `seq` by `seq`, with the rows of the database (`tests/system/reconcile.py`, suite
+`acceptance/suites/10_data_consistency.robot`). "Equal" means present once, the same parameter,
+value and measured time, and no row the sensor never measured.
+
+Measured in the run of 2026-12-17 on the real processes (PostgreSQL 17, Toxiproxy 2.12.0). The
+counts that a design fixes are exact; the ones a fault decides (how many answers were lost) change
+from run to run, and the rule that holds each time is in the last column.
+
+| Case | Readings measured | Rows in the database | Equal to the ledger | Answered "stored" to the monitor | Answered "duplicate" to the monitor | Failed forwards | Rule that holds |
+|---|---|---|---|---|---|---|---|
+| Five faults in a row (sensor link cut, backend link cut, answers cut in two, backend killed, database cut; 8 s each) | 220 | 220 | 220 of 220 | 204 | 16 | 9 | rows = measured; stored + duplicate >= rows |
+| Answers cut in two for 15 s (FI-08) | 90 | 90 | 90 of 90 | 72 | 18 | 4 | the same |
+
+What a repeat does, sent on purpose (numbers fixed by the test, not by timing):
+
+| Case | Readings sent again | How the backend answered | Rows before and after | Stored values changed |
+|---|---|---|---|---|
+| The whole stream sent 3 more times (60 readings) | 180 | 180 duplicate, 0 stored, 0 refused | 60 and 60 | 0 |
+| The whole stream with every 10th reading changed (60 readings) | 60 | 54 duplicate, 6 refused `SEQ_CONFLICT`, 0 stored | 60 and 60 | 0 |
+| A stream that raised an alarm (140 readings), sent 2 more times | 280 | 280 duplicate | 140 and 140 | 0; still one SPO2_LOW alarm, the same id and start |
+
+What this shows, and what it does not:
+
+- **Repeats are normal after a fault and harmless.** In the two fault runs 16 and 18 readings were sent to the backend after it had stored them, because the answer did not arrive. Each was answered `duplicate`, and the database holds exactly what the sensor measured.
+- **The edge is the same seq with other content.** It is not answered `duplicate`: it is refused with `SEQ_CONFLICT` and the first value stays (R-ORD-04). A sensor that restarts its numbering is therefore seen, not silently absorbed.
+- **A repeat does not touch the alarms.** The alarm engine only sees readings stored now, so an alarm raised by a stream is not raised again or counted again when the stream is sent twice more (R-ORD-01).
+- **The numbers are the same kind of evidence each time, not a proof for all runs.** One run per case, one patient, a few minutes; the fault durations are the lesson's. Mutants that change a stored value, shift a stored time by 1 ms, answer a conflict as a duplicate, answer a repeat as stored, or make the monitor forget a batch whose request failed are each caught by this suite (5 of 5).
+- **Not shown:** repeats under 50 sessions, a reading repeated by two monitors at once (the unique index decides, tested on 8 connections in `tests/db`), and readings the sensor dropped when its outbox was full (`dropped` in its summary, which the fault suites assert is 0).
 
 ## Order of work
 

@@ -22,7 +22,7 @@ from pulseguard.protocol.codec import BadJson, decode_object, parse_wire_time
 from pulseguard.protocol.framing import FrameDecoder, encode_frame
 from pulseguard.simulator import wire
 from pulseguard.simulator.backoff import Backoff
-from pulseguard.simulator.generator import SensorSimulator
+from pulseguard.simulator.generator import Reading, SensorSimulator
 from pulseguard.simulator.outbox import Outbox
 from pulseguard.simulator.seqstore import SeqStore
 
@@ -55,7 +55,9 @@ class SensorClient:
         ticks: int | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         seq_store: SeqStore | None = None,
+        ledger: Callable[[Reading], None] | None = None,
     ) -> None:
+        self.ledger = ledger  # told of every reading when it is measured, before it can be sent
         self.host, self.port, self.sim, self.clock = host, port, sim, clock
         self.seq_store = seq_store  # without one, a restart reuses seq (F-10)
         self.config = config or SensorConfig()
@@ -280,6 +282,8 @@ class SensorClient:
             if tick.readings and self.seq_store is not None:
                 self.seq_store.save(self.sim.last_seq)  # on disk before it can be on the wire
             for reading in tick.readings:
+                if self.ledger is not None:
+                    self.ledger(reading)
                 self.outbox.add(reading)
             if tick.readings:
                 self._wake.set()

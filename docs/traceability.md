@@ -97,6 +97,6 @@ Regenerate with `python -m tests.traceability --write`; a test fails when it is 
 | REQ-VIEW-03 | Should | The history of a session shows each parameter over a chosen time range, downsampled for long ranges, with ... | `history/test_alarm_history.py` (6), `history/test_trends.py` (19) |
 | REQ-NFR-01 | Must | From the moment a sensor measures a value in a high priority band to the alarm appearing in the central ... | **none** |
 | REQ-NFR-02 | Must | The system handles 50 open sessions with 3 parameters each (about 110 readings per second) for 1 hour ... | **none** |
-| REQ-NFR-03 | Must | Simulated sensors produce the same readings for the same seed, so every test can be run again exactly | `sensor/test_outbox_backoff.py` (8), `sensor/test_sensor_network.py` (5), `simulator/test_simulator.py` (24) |
+| REQ-NFR-03 | Must | Simulated sensors produce the same readings for the same seed, so every test can be run again exactly | `sensor/test_outbox_backoff.py` (8), `sensor/test_sensor_network.py` (7), `simulator/test_simulator.py` (24) |
 | REQ-NFR-04 | Must | No real personal data is used anywhere; names, ids and vital signs are generated | `sessions/test_patients.py` (1) |
 <!-- matrix:end -->

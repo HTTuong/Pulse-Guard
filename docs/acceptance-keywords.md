@@ -125,3 +125,17 @@ FaultLibrary: the network between the devices and the backend, broken on purpose
 | `The Sensor Of ${patient} Should Have Reconnected` | It lost its connection, waited, and connected again: the simulator logged both. |
 | `The Sensor Of ${patient} Should Have Sent Readings Again` | After it ended: it sent at least one reading a second time, because no answer came in time or the connection was lost with answers owed. |
 | `The Sensor Of ${patient} Should Not Have Sent Readings Again` | After it ended: every reading went once, because every answer came in time. |
+| `The System Is Left Alone For ${seconds} Seconds` | Nothing is done, so that what the last fault started can run its course: the waits of a retry, the time a monitor needs to deliver what it kept. A duration the test means. |
+
+## ConsistencyLibrary
+
+ConsistencyLibrary: what the sensors measured against what the backend stored (27/01).
+
+| Keyword | What it does |
+|---|---|
+| `Every ${step}th Reading Of ${patient} Is Sent Again Changed` | Once more the readings of her sensors, but every n-th one with another value under the same seq: the situation of a sensor that started counting from 1 again (R-ORD-04). |
+| `Every Changed Copy Should Have Been Refused As A Conflict` | The last replay: the unchanged readings are duplicates, and each changed one is refused with SEQ_CONFLICT; nothing is stored, nothing is accepted as the same. |
+| `Every Replayed Reading Should Have Been Answered Duplicate` | The last replay: no reading stored, none refused, every one a duplicate. |
+| `Everything Sent For ${patient} Is Sent Again ${times} Times` | Every reading her sensors measured goes to the backend again, `times` times, as the patient monitor would send it, and the answers are counted. |
+| `The Numbers Of ${patient} Add Up And Are Written To The Log` | What the run says about repeats, in numbers: what her sensors measured, what the database holds, how often the monitor was told 'duplicate', how often it had to try again, and (if a replay was made) how the backend answered it. The numbers must add up: one row for each reading measured, each reading named stored at most once, and every reading named by some answer (stored or duplicate) so that the monitor's buffer could empty. They are also written to a file of the run. |
+| `The Stored Readings Of ${patient} Should Match What Was Sent` | Waits until every reading her sensors measured is stored, then checks each against the database: present once, same parameter, same value, same measured time, and no stored reading that no sensor of hers measured. `missing=` is how many may be absent (a sensor that was killed loses what it had not yet been answered for). |

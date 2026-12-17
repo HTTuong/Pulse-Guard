@@ -73,7 +73,7 @@ def test_every_rule_and_risk_a_row_names_is_defined_in_the_documents() -> None:
 def test_a_row_says_planned_exactly_while_its_suite_does_not_exist() -> None:
     for row in rows():
         suite = row[6]
-        named = re.search(r"`(0\d_[a-z_]+)`", suite)
+        named = re.search(r"`(\d\d_[a-z_]+)`", suite)
         path = re.search(r"`(tests/[^`]+)`", suite)
         if named:
             exists = (ROOT / "acceptance" / "suites" / f"{named.group(1)}.robot").is_file()
@@ -109,7 +109,7 @@ def test_the_document_does_not_promise_what_the_tool_cannot_do() -> None:
 def test_every_row_with_a_suite_is_named_in_a_test_case_of_that_suite() -> None:
     """The row says FI-03 is tested by suite 06; the test case must say it is FI-03."""
     for row in rows():
-        named = re.search(r"`(0\d_[a-z_]+)`", row[6])
+        named = re.search(r"`(\d\d_[a-z_]+)`", row[6])
         if not named or "(planned)" in row[6]:
             continue
         suite = (ROOT / "acceptance" / "suites" / f"{named.group(1)}.robot").read_text("utf-8")

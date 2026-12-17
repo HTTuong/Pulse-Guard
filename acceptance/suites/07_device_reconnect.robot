@@ -33,6 +33,7 @@ A sensor that stops raises a sensor-lost alarm on time and ends it on time when 
     Anna Should Have 50 Stored Readings Of PR
     Anna Should Have 50 Stored Readings Of SPO2
     No Reading Of Anna Should Be Lost
+    The Stored Readings Of Anna Should Match What Was Sent
     History Of The SENSOR_LOST Alarm Of Anna Should Be Consistent
 
 A sensor that loses power and is started again goes on from its last number
@@ -52,6 +53,7 @@ A sensor that loses power and is started again goes on from its last number
     The SENSOR_LOST Alarm Of Anna Should Be RESOLVED
     Resolution Of The SENSOR_LOST Alarm Of Anna Should Be DATA_BACK
     At Most 2 Readings Of Anna Should Be Missing
+    The Stored Readings Of Anna Should Match What Was Sent    missing=2
     History Of The SENSOR_LOST Alarm Of Anna Should Be Consistent
 
 A patient monitor that loses power raises a high alarm and loses no reading when it is switched on again
@@ -79,4 +81,5 @@ A patient monitor that loses power raises a high alarm and loses no reading when
     Anna Should Have 70 Stored Readings Of PR
     Anna Should Have 70 Stored Readings Of SPO2
     No Reading Of Anna Should Be Lost
+    The Stored Readings Of Anna Should Match What Was Sent
     History Of The MONITOR_LOST Alarm Of Anna Should Be Consistent

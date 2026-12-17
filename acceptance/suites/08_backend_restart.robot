@@ -30,6 +30,7 @@ The backend is killed while readings arrive and every reading is stored once whe
     The Monitor Of Anna Should Have Kept Its Readings
     The Sensor Of Anna Should Have Dropped No Reading
     No Reading Of Anna Should Be Lost
+    The Stored Readings Of Anna Should Match What Was Sent
     The Readings Of Anna Should Be In Measured Order
 
 An alarm that was open when the backend was killed is still open, once, when it is back
@@ -53,6 +54,7 @@ An alarm that was open when the backend was killed is still open, once, when it 
     The SPO2_LOW Alarm Of Anna Should Not Be New
     The SPO2_LOW Alarm Of Anna Should Be ACTIVE
     No Reading Of Anna Should Be Lost
+    The Stored Readings Of Anna Should Match What Was Sent
     History Of The SPO2_LOW Alarm Of Anna Should Be Consistent
     The Nurse Acknowledges The SPO2_LOW Alarm Of Anna
     Anna Should Have Exactly 1 SPO2_LOW Alarms

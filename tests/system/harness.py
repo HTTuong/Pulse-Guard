@@ -343,6 +343,10 @@ class System:
             )  # fmt: skip
         return self.processes[name]
 
+    def ledger_of(self, serial: str) -> Path:
+        """What a sensor wrote down as it measured (`--ledger`), kept across its runs."""
+        return self.workdir / f"{serial}.ledger.jsonl"
+
     def sensor(
         self, bed: Bed, serial: str, scenario: str, seconds: int, seed: int = 1,
         state: bool = True,
@@ -356,6 +360,7 @@ class System:
              f"127.0.0.1:{self.sensor_port_for(bed)}", "--device", serial,
              "--device-type", bed.sensors[serial], "--scenario", scenario,
              "--seconds", str(seconds), "--seed", str(seed),
+             "--ledger", str(self.ledger_of(serial)),
              *(["--state", str(self.workdir / f"{serial}.seq.json")] if state else [])],
             self.env(), self.workdir,
         )  # fmt: skip

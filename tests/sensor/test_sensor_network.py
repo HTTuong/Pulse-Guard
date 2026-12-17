@@ -99,6 +99,36 @@ def stored(server: MonitorServer) -> list[int]:
 # ---- the plain path ------------------------------------------------------------------------
 
 
+@pytest.mark.rule("REQ-NFR-03", "R-REC-01")
+def test_the_ledger_has_every_reading_that_was_measured_before_it_can_be_sent() -> None:
+    """Lesson 27/01: what a test compares the database with is what the sensor measured."""
+
+    async def test() -> None:
+        server, port = await serve()
+        made: list[Any] = []
+        try:
+            async with running(make_sensor(port, ticks=30, ledger=made.append)) as sensor:
+                await sensor.wait_drained(20)
+            assert [r.seq for r in made] == list(range(1, 61)) == stored(server)
+            held = server.buffer.readings[DEVICE]
+            assert all(held[r.seq].value == r.value for r in made)
+        finally:
+            await server.stop()
+
+    go(test)
+
+
+@pytest.mark.rule("REQ-NFR-03", "R-REC-01")
+def test_a_reading_is_in_the_ledger_even_when_there_is_no_monitor_to_send_it_to() -> None:
+    async def test() -> None:
+        made: list[Any] = []
+        async with running(make_sensor(free_port(), ticks=5, ledger=made.append)) as sensor:
+            await until(lambda: sensor.finished, 10)
+        assert [r.seq for r in made] == list(range(1, 11))
+
+    go(test)
+
+
 @pytest.mark.rule("P-15", "P-14", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
 def test_every_reading_is_delivered_once_and_acknowledged_on_a_quiet_network() -> None:
     async def test() -> None:
