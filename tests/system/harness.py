@@ -155,6 +155,7 @@ class System:
     tokens: dict[str, str] = field(default_factory=dict)
     toxiproxy: Any = None  # a tests.system.toxiproxy.Toxiproxy, once a test asks for links
     database_proxied: bool = False  # the backend reaches PostgreSQL through a link (26/01)
+    ward_beds: int = 12  # beds of W1; the load tests (perf/) ask for more
 
     # ---- start and stop -----------------------------------------------------------------
 
@@ -183,7 +184,9 @@ class System:
         admin.dispose()
         self.database_url = base.set(database=name).render_as_string(hide_password=False)
         self.run_cli(["alembic", "upgrade", "head"])
-        self.run_cli(["pulseguard.access.cli", "create-unit", "W1", "Ward 1", "--beds", "12"])
+        self.run_cli(
+            ["pulseguard.access.cli", "create-unit", "W1", "Ward 1", "--beds", str(self.ward_beds)]
+        )
         self.run_cli(
             ["pulseguard.access.cli", "create-user", "admin@example.com", "Admin", "ADMIN",
              "--units", "W1"],
