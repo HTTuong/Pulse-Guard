@@ -338,3 +338,36 @@ No numbered finding: the tests were written first and failed for the right reaso
 - Result: no answer in 40 s (the client's limit). A new connection fails after 2 s (`connect_timeout`), but a connection that is already open and silent is waited on for ever: the driver has no read timeout, and the server-side `statement_timeout` cannot help when the server is not reachable. The monitor gives up after 10 s and sends again, and the requests that waited complete when the link is back, so every reading is stored once (the resend is answered `duplicate`). The backend works again as soon as the link does.
 - Severity: Low to Medium. The data is safe. Each hung request holds one worker thread; with the ward's few monitors the limit of 40 threads is not near, but a long hang with many monitors could use them all.
 - Not fixed because a limit that works for a silent peer needs a keepalive or a watchdog around each call, and a PostgreSQL that hangs for minutes without closing the connection is rare. `tcp_user_timeout` and keepalive settings would end a dead host, not a silent proxy. Written in `docs/fault-injection.md` as a known limit.
+
+## F-21: `GET /overview` asked the database about each patient, one at a time
+
+- Found: 2026-12-18, d284, lesson 32/01, by the load test of the central view (`docs/performance.md`).
+- Steps: a ward of 50 patients, `GET /overview` from 1, 5, 10, 20 and 40 open views, every 2 s (ADR-005).
+- Result: the answer took 280 ms (median) for 1 view, 1.4 s for 10, 4.0 s for 20 and 8.6 s for 40, and the server did not get faster as views were added (3.2 answers a second at most). Counting the statements of one call: 354 for 50 patients, 7 for every patient, so 600 ms of the database's time at a few viewers.
+- Severity: High for REQ-VIEW-04 and REQ-NFR-01. With 10 nurses looking, the central view was already seconds behind.
+- Fixed: the newest values, the devices, the patients and the connection rows are each asked for once for all patients (`current_values_many` with a LATERAL query that follows the index to the newest reading of each session and parameter, `open_assignments_many`, two preloads). 7 statements for 50 patients, 20 to 30 ms in the database; with 40 views the median is 56 ms and the 95th percentile 400 ms. The test `tests/view/test_overview_cost.py` counts the statements for 2 and for 8 patients and requires the same number; with the old loop it fails.
+
+## F-22: under load the backend stopped answering: a pool of 15 connections for 40 threads
+
+- Found: 2026-12-18, d284, lesson 32/01, in the run of 100 simulated devices (50 monitor processes).
+- Steps: 50 patient monitors posting every second while a nurse signs in and opens the view.
+- Result: `POST /auth/login`, `GET /overview` and even `GET /health` hung until the client gave up (60 s). In PostgreSQL 15 connections, all of the pool, were "idle in transaction" and the backend used 1 % of a CPU. Of 17 400 readings, 3 % had reached the database when the run ended. The monitors lost nothing (they hold their readings) but the data was minutes late and no screen showed it.
+- Cause: FastAPI runs each synchronous dependency and route in a thread of a pool of 40. A request holds its connection from its first query on (the check of who is calling) and then waits for a free thread to run its route; the free threads were taken by new requests waiting for a connection of the pool of 15. Neither side could go on until SQLAlchemy's 30 s pool timeout.
+- Severity: High. It is a deadlock that appears when more than about 15 requests arrive together, which 50 monitors do every second.
+- Fixed: the pool has a connection for every thread (`pool_size` 40 and 4 more for the watchdog and the health check, `src/pulseguard/db.py`). The same run then stored all 17 400 readings the monitors had acknowledged (17 413 in the database: 13 more were sent in the last second, after the count of acknowledgements ended), with 2.5 s mean and 3.8 s 95th percentile from measuring to stored, and no failed request.
+- Guard: `tests/test_db_pool.py` requires the pool to be at least as large as the thread pool. It does not reproduce the deadlock, the load test does (`perf/run.sh devices100`).
+
+## F-23: an ingest reading with a `seq` over 2 147 483 647 answered 500 `INTERNAL`
+
+- Found: 2026-12-18, d284, lesson 32/01, by accident: a load test that started its sequence numbers at four times the clock got an HTTP 500 for every batch.
+- Result: `seq` is an integer of 32 bits in the database; the API accepts any integer of 1 or more, so the insert failed in PostgreSQL and the whole batch was a 500 (a bug-like answer, and the monitor retries it for ever).
+- Severity: Low in practice (a sensor does not count so far) and Medium as an input check: a client can make any batch a 500 with one number. Handled in lesson 33/01 (security testing), where the input limits are tested together.
+
+## F-24: far above its capacity the backend slows for everyone instead of refusing some
+
+- Found: 2026-12-18, d284, lesson 32/01, in the series of open views (`docs/perf-results/limits_viewers_after_auth_release.md`).
+- Steps: 50 patients, no monitors, 160 and then 240 open views (each polling every 2 s).
+- Result: 80 views are served (p50 1.8 s, p95 2.5 s, 19 answers a second, no failure). With 160 the answers take 5.5 s at the median and 35 s at the 95th percentile (client limit), 20 failed; with 240, 35 s at the median. 160 views ask for 80 answers a second, and the box answers about 20 to 25, so the queue only grows. Requests of the other kind (a monitor's POST) wait in the same queue.
+- Part found on the way and fixed: the check of who is calling kept a database connection until the route finished, so waiting requests held the pool (same family as F-22). `current_actor` and `current_monitor` now end their read-only transaction before the route runs; `tests/test_db_pool.py` has a test for each side. The 160-view run went from 2 answers a second (all connections "idle in transaction") to 9.
+- Severity: Medium. The limit is the box and not a defect (ADR-005 already names about 50 views as the threshold to watch), but nothing refuses work beyond it, so a crowd of views slows the monitors' ingest too.
+- Not fixed: shedding load (a limit of concurrent requests that answers 503 with `Retry-After`, or a separate worker for ingest) is a design decision for the user, with the options in `docs/performance.md`.

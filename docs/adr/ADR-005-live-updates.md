@@ -65,3 +65,7 @@ numbers that matter:
   `If-None-Match` or SSE), and the view keeps `GET /overview` as its snapshot and as its fallback.
 - **The data stays small:** an answer is one JSON snapshot, not paginated; a ward of 50 beds is the
   limit this was sized for (api.md, central view).
+
+## Update 2026-12-18 (lesson 32/01): measured cost of a poll
+
+The threshold of about 50 views is now measured on the 2-core test box (`docs/performance.md`): with a ward of 50 patients, 40 views are answered at p50 73 ms / p95 630 ms, 80 views at about 2 s, and above 160 the queue grows without limit (F-24). The answer used to cost 354 database statements and now costs 7 (F-21). The decision is unchanged; the change feed becomes worth building when real views pass about 50 or the box also has to ingest at full rate.

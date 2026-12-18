@@ -68,3 +68,77 @@ perf/run.sh devices100 50 50 "-u 105 -r 25 -t 120s --reset-stats SensorUser Dash
 ### Not measured in this lesson
 
 Anything above 100 devices; the backend alone; the alarm path under load; long runs (hours).
+
+## Lesson 32/01: finding the limit, and a budget
+
+All numbers: one box with 2 CPU cores and 8 GB, where PostgreSQL, the backend, the monitors and Locust all run. They say where *this* box stops, not what production hardware does. `perf/limits.py` makes the whole series on a fresh world per run (`python -m perf.limits --beds 50 --seconds 60`); the raw tables are in `docs/perf-results/`.
+
+### What was found
+
+Two defects, both found by measuring, both fixed (`docs/findings.md`):
+
+- **F-21**: `GET /overview` asked the database about each patient in turn (354 statements for 50 patients). Now 7. At 10 views the median fell from 1.4 s to 39 ms.
+- **F-22**: the pool had 15 connections for 40 request threads, so about 15 simultaneous requests deadlocked until a 30 s timeout. This was the whole cause of the 31/01 result (3 % stored, overview timeouts). Pool now 40 plus 4.
+- F-23 (a `seq` above 2^31-1 gave a 500) and F-24 (no load shedding) are listed there too.
+
+### Open views, `GET /overview`, 50 patients (p50 / p95 ms, no other load)
+
+| views | first code | after F-21 | final |
+|---|---|---|---|
+| 1 | 280 / 618 | 34 / 90 | |
+| 5 | 520 / 1300 | 39 / 110 | |
+| 10 | 1400 / 2700 | 39 / 140 | |
+| 20 | 4000 / 4800 | 38 / 250 | |
+| 40 | 8600 / 10000 | 56 / 400 | 73 / 630 |
+| 80 | | | 1800 / 2500 (19 req/s, none failed) |
+| 160 | | | 5500 / 35000, 20 failed |
+| 240 | | | 35000 / 36000, 30 failed |
+
+(The 80-view row was 1300 / 1700 in an earlier run; the two runs differ by about 40 %, so read the 80-view row as "about 2 s".) The box serves about 20 to 25 answers a second. At 2 s polling that is **about 50 to 80 views**, which matches the threshold in ADR-005. Beyond it the queue grows without limit (F-24).
+
+### Ingest, backend alone (monitors posting one batch a second per bed)
+
+| monitors | batches/s | p50 / p95 ms | failed |
+|---|---|---|---|
+| 10 | 9.5 | 51 / 340 | 0 |
+| 20 | 17.9 | 82 / 440 | 0 |
+| 30 | 26.7 | 83 / 400 | 0 |
+| 40 | 31.9 | 230 / 590 | 0 |
+| 50 | 33.5 | 500 / 900 | 0 |
+
+The ceiling is about **33 batches a second** (the demand of 50 beds is 50 a second if every reading is sent alone; a real monitor sends what it has buffered, so it sends fewer, larger batches). One batch costs 38 statements (the alarm engine writes per reading); this is where to look first if more is needed. With 50 monitors and 20 views together the ingest median is 1.2 s and the overview median 0.6 s (`ward50_v20`).
+
+### Full run and soak
+
+| | 100 devices, 2 min | 100 devices, 10 min |
+|---|---|---|
+| Readings acknowledged / stored | 17 400 / 17 413 | 89 250 / 89 242 |
+| Sensor to database, p95 / max | 3.8 s / 5.1 s | 3.9 s / 5.5 s |
+| TCP ACK p95 | 15 ms | 15 ms |
+| `GET /overview` p50 / p95 (5 views, box full) | 1.5 s / 2.0 s | 1.3 s / 1.7 s |
+| Age of readings on screen, mean | 3.9 s | 3.9 s |
+| Failed requests | 0 | 0 |
+
+(Stored may exceed acknowledged by a few readings sent in the last second.)
+
+### Performance budget
+
+| Budget | Source | Measured on this box | Verdict |
+|---|---|---|---|
+| TCP ACK p95 <= 100 ms at 100 devices | design (ACK from the monitor's buffer, REQ-CON-03) | 15 ms | met |
+| No reading lost at 50 sessions (about 110/s) | REQ-NFR-02 | 89 242 of 89 250 acknowledged stored in 10 min, 0 failures | met for 10 min; **1 h not run** |
+| Sensor to database p95 <= 5 s | derived from REQ-NFR-01 (5 s on screen including debounce) | 3.9 s, max 5.5 s | **not met at the maximum**; the box was full |
+| Reading on screen: age mean <= 5 s | REQ-NFR-01 | 3.9 s | met on the mean; the 95 % figure for alarms was **not measured** (no alarms in the load) |
+| `GET /overview` p95 <= 1 s up to 50 views | ADR-005 | 0.6 s at 40 views alone; 1.7 to 2.5 s at 80 views; 1.7 to 2.0 s at 5 views while 50 monitors post | met alone up to about 40 views; **not met** when the box also ingests |
+| Sign-in <= 2 s | usability | about 1 s | met |
+| Failed requests 0 below the limit | | 0 | met |
+
+Where the budget is not met, the cause is one box doing everything at once. The budget is a number to hold, not a promise for production.
+
+### Not measured
+
+1 h soak; more than 50 beds; alarms on screen under load (REQ-NFR-01 for 95 % of alarms); a separate database host; load shedding (F-24); the web page's own rendering time with 50 patients.
+
+### Decision for the user (F-24)
+
+Shed load or not. Options: (a) leave it, because 50 views is the stated limit; (b) a limit on concurrent requests that answers 503 + `Retry-After`; (c) a second worker (one test with 2 workers reached 43 batches/s before the pool fix, not repeated after it). Nothing was changed.

@@ -79,6 +79,19 @@ def current_actor(
     """The calling staff member, from their token. Role and units come from the database, so a
     change applies on the next request; a deactivated user or a role change raises token_version
     and stops every older token."""
+    try:
+        actor = who_is_calling(request, db, authorization)
+    except BaseException:
+        db.rollback()  # a refusal, or a database that failed: nothing to keep
+        raise
+    # Only read so far. Ending the transaction gives the connection back to the pool while the
+    # request waits for a thread to run its route; kept, it let 160 requests hold the whole pool
+    # and starve each other of threads (F-22, docs/findings.md).
+    db.commit()
+    return actor
+
+
+def who_is_calling(request: Request, db: Session, authorization: str | None) -> Actor:
     token = bearer_token(authorization)
     if token is None:
         raise unauthenticated()

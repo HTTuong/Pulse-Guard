@@ -3,6 +3,7 @@ existence (404), then permission (403), then state (409)."""
 
 import logging
 import uuid
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 
 from pydantic import BaseModel
@@ -21,6 +22,8 @@ from pulseguard.models import (
     Bed,
     BedStay,
     Device,
+    DeviceAssignment,
+    DeviceConnection,
     MonitoringSession,
     Patient,
 )
@@ -72,15 +75,33 @@ def latest_stay(db: Session, session_id: uuid.UUID) -> BedStay:
     return stay
 
 
-def _connection_fields(db: Session, device: Device, now: datetime) -> dict[str, str | None]:
+def _connection_fields(
+    db: Session,
+    device: Device,
+    now: datetime,
+    known: Mapping[uuid.UUID, DeviceConnection] | None = None,
+) -> dict[str, str | None]:
     """REQ-CON-05 at the bedside: is each device of the patient connected now, or since when not."""
-    state, since = connections.status(db, device, now)
+    state, since = connections.status(db, device, now, known)
     return {"connection": state, "connection_since": to_wire(since) if since else None}
 
 
-def session_out(db: Session, session: MonitoringSession, now: datetime) -> SessionOut:
-    stay = latest_stay(db, session.id)
-    bed = db.get_one(Bed, stay.bed_id)
+def session_out(
+    db: Session,
+    session: MonitoringSession,
+    now: datetime,
+    bed: Bed | None = None,
+    assigned: list[tuple[DeviceAssignment, Device]] | None = None,
+    known: Mapping[uuid.UUID, DeviceConnection] | None = None,
+) -> SessionOut:
+    """`bed`, `assigned` and `known` (connection rows by device) are for a caller that has them
+    for many sessions already (the overview, F-21): without them each is asked for here, one query
+    a session."""
+    if bed is None:
+        stay = latest_stay(db, session.id)
+        bed = db.get_one(Bed, stay.bed_id)
+    if assigned is None:
+        assigned = assignments.open_assignments(db, session.id)
     patient = db.get_one(Patient, session.patient_id)
     is_open = session.status == "OPEN"
     return SessionOut(
@@ -98,9 +119,9 @@ def session_out(db: Session, session: MonitoringSession, now: datetime) -> Sessi
                 "kind": device.kind,
                 "session_id": str(session.id),
                 "assigned_at": to_wire(assignment.assigned_at),
-                **_connection_fields(db, device, now),
+                **_connection_fields(db, device, now, known),
             }
-            for assignment, device in assignments.open_assignments(db, session.id)
+            for assignment, device in assigned
         ],
     )
 
