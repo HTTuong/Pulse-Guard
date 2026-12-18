@@ -46,3 +46,25 @@ section h2 { font-size: 1.05rem; margin: 1.2rem 0 0.5rem; }
 .login input { display: block; width: 100%; padding: 0.5rem; margin-top: 0.2rem; font: inherit; border: 1px solid var(--line); border-radius: 6px; }
 .error { color: #b3261e; }
 .notice { background: var(--warn-bg); padding: 0.5rem; border-radius: 6px; }
+button.link { background: none; border: none; color: var(--accent); padding: 0; text-align: left; text-decoration: underline; cursor: pointer; }
+.card.selected { outline: 2px solid var(--accent); }
+.alarms { margin: 0.8rem 0; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem 0.9rem 0.8rem; }
+.alarms h2 { margin: 0.4rem 0; }
+.alarms ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.alarm { display: grid; grid-template-columns: 5.5rem 14rem 1fr 7rem auto; gap: 0.6rem; align-items: center; padding: 0.4rem 0.6rem; border-radius: 6px; border-left: 6px solid #e0a800; background: #fff8e1; }
+.alarm.high { border-left-color: #b3261e; background: #fdecea; }
+.alarm.acknowledged { background: #eef2f5; border-left-color: var(--stale); }
+.alarm .priority { font-weight: 700; font-size: 0.8rem; letter-spacing: 0.04em; }
+.alarm .state { color: var(--muted); font-size: 0.85rem; }
+.devices { list-style: none; margin: 0.5rem 0 0; padding: 0; font-size: 0.82rem; display: grid; gap: 0.2rem; }
+.device { display: flex; gap: 0.4rem; color: var(--muted); }
+.device .conn { margin-left: auto; }
+.device.lost { color: #8a1c14; font-weight: 700; background: #fdecea; border-radius: 4px; padding: 0.15rem 0.3rem; }
+.trend-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 0.8rem; }
+.trend { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 0.5rem 0.7rem; }
+.trend figcaption { font-weight: 600; font-size: 0.9rem; }
+.trend svg { width: 100%; height: auto; }
+.trend .grid { stroke: var(--line); stroke-width: 1; }
+.trend .tick { font-size: 10px; fill: var(--muted); }
+.trend .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.trend .band { fill: var(--accent); fill-opacity: 0.15; stroke: none; }

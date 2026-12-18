@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 
 import { units as loadUnits, type Me, type OverviewSession, type Unit } from "./api";
+import { AlarmPanel } from "./AlarmPanel";
+import { deviceViews, panelRows } from "./alarms";
 import { ago, bannerFor, groupByUnit, patientName, viewOfVital, type VitalView } from "./model";
+import { TrendChart } from "./TrendChart";
 import { valuesAreCurrent } from "./poller";
 import { useOverview } from "./useOverview";
 
@@ -53,8 +56,9 @@ export function Dashboard(props: Props) {
   );
 }
 
-function Overview({ token, onSessionEnded, unitList }: Props & { unitList: Unit[] }) {
+function Overview({ token, user, onSessionEnded, unitList }: Props & { unitList: Unit[] }) {
   const state = useOverview(token, onSessionEnded);
+  const [selected, setSelected] = useState<string | null>(null);
 
   if (state.forbidden) {
     return <p role="alert" className="no-access" data-testid="no-access">This role has no central view.</p>;
@@ -63,6 +67,8 @@ function Overview({ token, onSessionEnded, unitList }: Props & { unitList: Unit[
   const current = valuesAreCurrent(state.lastAnswerAt, state.now);
   const banner = bannerFor(state.lastAnswerAt, state.now);
   const groups = state.snapshot ? groupByUnit(state.snapshot.sessions, unitList) : [];
+  const rows = state.snapshot ? panelRows(state.snapshot.sessions) : [];
+  const chosen = state.snapshot?.sessions.find((s) => s.session_id === selected) ?? null;
 
   return (
     <main>
@@ -76,6 +82,7 @@ function Overview({ token, onSessionEnded, unitList }: Props & { unitList: Unit[
       {state.snapshot && state.snapshot.sessions.length === 0 && (
         <p className="muted" data-testid="empty">No patients in your units.</p>
       )}
+      <AlarmPanel token={token} role={user.role} rows={rows} onChanged={state.refresh} onSelect={setSelected} />
       {groups.map((group) => (
         <section key={group.unitId} aria-label={`Unit ${group.unitCode}`} data-testid={`unit-${group.unitCode}`}>
           <h2>
@@ -83,22 +90,52 @@ function Overview({ token, onSessionEnded, unitList }: Props & { unitList: Unit[
           </h2>
           <div className="cards">
             {group.sessions.map((session) => (
-              <PatientCard key={session.session_id} session={session} current={current} />
+              <PatientCard
+                key={session.session_id}
+                session={session}
+                current={current}
+                now={state.now}
+                selected={session.session_id === selected}
+                onSelect={() => setSelected(session.session_id)}
+              />
             ))}
           </div>
         </section>
       ))}
+      {chosen && (
+        <section className="trends" aria-label={`Trends for ${patientName(chosen)}`} data-testid="trends">
+          <h2>
+            Trends: {chosen.bed_label} · {patientName(chosen)}{" "}
+            <button type="button" className="link" onClick={() => setSelected(null)}>Close</button>
+          </h2>
+          <div className="trend-grid">
+            {(["PR", "SPO2", "RR"] as const).map((parameter) => (
+              <TrendChart key={`${chosen.session_id}-${parameter}`} token={token} sessionId={chosen.session_id} parameter={parameter} />
+            ))}
+          </div>
+        </section>
+      )}
     </main>
   );
 }
 
-function PatientCard({ session, current }: { session: OverviewSession; current: boolean }) {
+interface CardProps {
+  session: OverviewSession;
+  current: boolean;
+  now: number;
+  selected: boolean;
+  onSelect: () => void;
+}
+
+function PatientCard({ session, current, now, selected, onSelect }: CardProps) {
   const alarms = session.open_alarms.length;
   return (
-    <article className="card" data-testid="patient-card" data-bed={session.bed_label}>
+    <article className={`card${selected ? " selected" : ""}`} data-testid="patient-card" data-bed={session.bed_label}>
       <header>
         <span className="bed" data-testid="bed">{session.bed_label}</span>
-        <span className="name" data-testid="name">{patientName(session)}</span>
+        <button type="button" className="link name" data-testid="name" onClick={onSelect}>
+          {patientName(session)}
+        </button>
         {alarms > 0 && (
           <span className="alarm-count" data-testid="alarm-count">
             {alarms} {alarms === 1 ? "alarm" : "alarms"}
@@ -110,6 +147,20 @@ function PatientCard({ session, current }: { session: OverviewSession; current: 
           <VitalTile key={vital.parameter} view={viewOfVital(vital, current)} />
         ))}
       </div>
+      <ul className="devices" data-testid="devices">
+        {deviceViews(session.devices, now).map((d) => (
+          <li
+            key={d.deviceId}
+            className={d.alert ? "device lost" : "device"}
+            data-testid={`device-${d.serial}`}
+            data-connection={d.connection}
+          >
+            <span className="dot" aria-hidden="true">{d.alert ? "✕" : d.connection === "CONNECTED" ? "●" : "○"}</span>
+            <span>{d.kindText} {d.serial}</span>
+            <span className="conn" data-testid="connection">{d.text}</span>
+          </li>
+        ))}
+      </ul>
     </article>
   );
 }

@@ -56,7 +56,12 @@ OVERVIEW = response("/overview")
 SESSION = OVERVIEW["properties"]["sessions"]["items"]
 VITAL = SESSION["properties"]["vitals"]["items"]
 
+HISTORY = response("/sessions/{session_id}/measurements")
+
 CASES = {
+    "History": HISTORY,
+    "Measurement": resolve(SCHEMAS["Measurement"]),
+    "Bucket": resolve(SCHEMAS["Bucket"]),
     "Me": response("/auth/me"),
     "Overview": OVERVIEW,
     "OverviewSession": SESSION,

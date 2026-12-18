@@ -127,3 +127,54 @@ export const me = (token: string) => call<Me>("/auth/me", { token });
 export const units = (token: string) => call<Unit[]>("/units", { token });
 export const overview = (token: string, signal?: AbortSignal) =>
   call<Overview>("/overview", signal ? { token, signal } : { token });
+
+export interface Measurement {
+  seq: number;
+  device_id: string;
+  serial: string;
+  parameter: Parameter;
+  value: number;
+  measured_at: string;
+}
+
+/** A group of readings in an equal time slice; min and max keep a short spike visible. */
+export interface Bucket {
+  start: string;
+  end: string;
+  count: number;
+  min: number;
+  max: number;
+  mean: number;
+}
+
+export interface History {
+  parameter: Parameter;
+  start: string;
+  end: string;
+  downsampled: boolean;
+  total: number;
+  items: (Measurement | Bucket)[];
+  next_cursor: string | null;
+}
+
+export const acknowledge = (token: string, alarmId: string) =>
+  call<Alarm>(`/alarms/${alarmId}/acknowledge`, { token, method: "POST" });
+
+export const history = (
+  token: string,
+  sessionId: string,
+  parameter: Parameter,
+  from: Date,
+  to: Date,
+  maxPoints: number,
+  signal?: AbortSignal,
+) => {
+  const query = new URLSearchParams({
+    parameter,
+    from: from.toISOString(),
+    to: to.toISOString(),
+    max_points: String(maxPoints),
+  });
+  const path = `/sessions/${sessionId}/measurements?${query.toString()}`;
+  return call<History>(path, signal ? { token, signal } : { token });
+};

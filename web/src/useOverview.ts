@@ -19,7 +19,7 @@ export interface OverviewState {
  * Polls GET /overview as ADR-005 says. `onSignedOut` is called for a 401 (the token ended).
  * The page polls only while it is visible, and at once when it becomes visible again.
  */
-export function useOverview(token: string, onSignedOut: () => void): OverviewState {
+export function useOverview(token: string, onSignedOut: () => void): OverviewState & { refresh: () => void } {
   const [state, setState] = useState<OverviewState>({
     snapshot: null,
     lastAnswerAt: null,
@@ -72,5 +72,6 @@ export function useOverview(token: string, onSignedOut: () => void): OverviewSta
     };
   }, [startPolling]);
 
-  return state;
+  const refresh = useCallback(() => poller.current?.pollNow(), []);
+  return { ...state, refresh };
 }
