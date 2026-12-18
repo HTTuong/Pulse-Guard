@@ -26,6 +26,7 @@ ACTORS = {
     "ADMIN": ADMIN,
 }
 STAFF = IDENTITIES[:5]
+RANGE = "from=2026-01-01T00:00:00.000Z&to=2026-01-02T00:00:00.000Z"
 
 
 @dataclass
@@ -117,6 +118,19 @@ def probes(s: Scene) -> list[tuple[str, str, dict[str, object] | None, dict[str,
             only(NURSE_W1=404, TECHNICIAN=404),
         ),
         ("GET", f"/sessions/{s.open_session}/limits", None, only(NURSE_W1=200, PHYSICIAN_W1=200)),
+        # The history of a session (lesson 33/01: these two were missing from the table).
+        (
+            "GET",
+            f"/sessions/{s.open_session}/measurements?parameter=PR&{RANGE}",
+            None,
+            only(NURSE_W1=200, PHYSICIAN_W1=200),
+        ),
+        (
+            "GET",
+            f"/sessions/{s.open_session}/alarms?{RANGE}",
+            None,
+            only(NURSE_W1=200, PHYSICIAN_W1=200),
+        ),
         # The central view (d256): own units only, so the nurse of W2 gets 200 and an empty list.
         ("GET", "/sessions", None, only(NURSE_W1=200, NURSE_W2=200, PHYSICIAN_W1=200)),
         ("GET", "/overview", None, only(NURSE_W1=200, NURSE_W2=200, PHYSICIAN_W1=200)),

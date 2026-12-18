@@ -5,8 +5,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from pulseguard.inputs import Input
 
-class PatientInput(BaseModel):
+
+class PatientInput(Input):
     model_config = ConfigDict(extra="forbid")
     # Synthetic record numbers only, so real ones can never be stored (REQ-NFR-04).
     mrn: str = Field(pattern=r"^TEST-[0-9]{4,10}$")
@@ -23,13 +25,13 @@ class PatientOut(BaseModel):
     birth_year: int | None
 
 
-class AdmissionInput(BaseModel):
+class AdmissionInput(Input):
     model_config = ConfigDict(extra="forbid")
     patient_id: uuid.UUID
     bed_id: uuid.UUID
 
 
-class MoveInput(BaseModel):
+class MoveInput(Input):
     model_config = ConfigDict(extra="forbid")
     bed_id: uuid.UUID
 

@@ -4,34 +4,35 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from pulseguard.inputs import MAX_LIST, MAX_SEQ, Input
+
 Parameter = Literal["PR", "SPO2", "RR"]
 
 MAX_READINGS = 1000
-MAX_BODY_BYTES = 1_000_000
 
 
-class ReadingIn(BaseModel):
+class ReadingIn(Input):
     # Fields that cannot be read at all make the whole batch 400. Fields that can be read but
     # break a rule (unit, time, range) refuse only that reading, so one bad sensor never loses
     # the readings of the others (docs/api.md, Ingest).
     model_config = ConfigDict(extra="ignore")
     device: str = Field(min_length=1, max_length=40)
-    seq: int = Field(ge=1)
+    seq: int = Field(ge=1, le=MAX_SEQ)
     parameter: Parameter
     value: float
     unit: str
     measured_at: str
 
 
-MAX_EVENTS = 100
+MAX_EVENTS = MAX_LIST
 
 
-class EventIn(BaseModel):
+class EventIn(Input):
     """A monitor saw one of its sensors get lost or come back (d250). Same rule as a reading: a
     field that cannot be read refuses the batch, a rule that is broken refuses this event only."""
 
     model_config = ConfigDict(extra="ignore")
-    event_seq: int = Field(ge=1)
+    event_seq: int = Field(ge=1, le=MAX_SEQ)
     type: Literal["SENSOR_LOST", "SENSOR_BACK"]
     device: str = Field(min_length=1, max_length=40)
     at: str
@@ -45,7 +46,7 @@ class EventIn(BaseModel):
         return self
 
 
-class BatchIn(BaseModel):
+class BatchIn(Input):
     model_config = ConfigDict(extra="forbid")
     monitor: str
     sent_at: str

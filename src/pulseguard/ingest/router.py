@@ -2,13 +2,12 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends
 
 from pulseguard.errors import ApiError
 from pulseguard.ingest import service
 from pulseguard.ingest.auth import current_monitor
 from pulseguard.ingest.schemas import (
-    MAX_BODY_BYTES,
     MAX_READINGS,
     BatchIn,
     BatchResult,
@@ -21,14 +20,7 @@ router = APIRouter(prefix="/ingest")
 MonitorDep = Annotated[Device, Depends(current_monitor)]
 
 
-def limit_body(request: Request) -> None:
-    """413 before the body is parsed, so a huge batch costs no work (docs/api.md, Errors)."""
-    length = request.headers.get("content-length")
-    if length is not None and length.isdigit() and int(length) > MAX_BODY_BYTES:
-        raise ApiError(413, "BATCH_TOO_LARGE", "Batch over 1 MB")
-
-
-@router.post("/batches", response_model=BatchResult, dependencies=[Depends(limit_body)])
+@router.post("/batches", response_model=BatchResult)
 def post_batch(monitor: MonitorDep, db: DbDep, clock: ClockDep, body: BatchIn) -> BatchResult:
     if len(body.readings) > MAX_READINGS:
         raise ApiError(413, "BATCH_TOO_LARGE", f"Batch over {MAX_READINGS} readings")

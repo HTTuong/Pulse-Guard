@@ -5,11 +5,13 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from pulseguard.inputs import Input
+
 DeviceKind = Literal["PATIENT_MONITOR", "PULSE_OXIMETER", "RESPIRATION"]
 DeviceStatus = Literal["AVAILABLE", "ASSIGNED", "RETIRED"]
 
 
-class DeviceInput(BaseModel):
+class DeviceInput(Input):
     model_config = ConfigDict(extra="forbid")
     serial: str = Field(pattern=r"^[A-Z0-9-]{3,40}$")
     kind: DeviceKind
@@ -34,7 +36,7 @@ class RegisteredDevice(DeviceOut):
     credential: str | None = None
 
 
-class AssignmentInput(BaseModel):
+class AssignmentInput(Input):
     model_config = ConfigDict(extra="forbid")
     device_id: uuid.UUID
 

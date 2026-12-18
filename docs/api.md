@@ -41,7 +41,7 @@ Errors use Problem Details (RFC 9457), content type `application/problem+json`. 
 | 403 | Valid token, but the role or unit does not allow it; nothing changed | `FORBIDDEN` |
 | 404 | No such resource | `NOT_FOUND` |
 | 409 | The request is fine but the current state does not allow it | `PATIENT_HAS_OPEN_SESSION`, `BED_OCCUPIED`, `ALREADY_IN_BED`, `SESSION_CHANGED`, `SESSION_CLOSED`, `DEVICE_NOT_AVAILABLE`, `DEVICE_ASSIGNED`, `DEVICE_RETIRED`, `SESSION_HAS_DEVICE_KIND`, `SERIAL_TAKEN`, `MRN_TAKEN`, `ALARM_NOT_ACTIVE`, `LIMIT_OUTSIDE_ABSOLUTE` |
-| 413 | Ingest batch over 1000 readings or 1 MB | `BATCH_TOO_LARGE` |
+| 413 | Any request body over 1 MB (counted as it arrives, with or without `Content-Length`), or an ingest batch over 1000 readings | `BATCH_TOO_LARGE` (ingest), `BODY_TOO_LARGE` (other routes) |
 | 500 | A bug; the body never contains a stack trace or SQL | `INTERNAL` |
 | 503 | The database cannot be reached; the same request will work when it is back. `Retry-After` says how many seconds to wait (5). The body never contains a driver message, SQL or an address (F-18) | `DATABASE_UNAVAILABLE` |
 
