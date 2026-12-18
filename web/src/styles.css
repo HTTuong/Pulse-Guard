@@ -68,3 +68,5 @@ button.link { background: none; border: none; color: var(--accent); padding: 0; 
 .trend .tick { font-size: 10px; fill: var(--muted); }
 .trend .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
 .trend .band { fill: var(--accent); fill-opacity: 0.15; stroke: none; }
+.trend .mark { stroke-width: 2; stroke-dasharray: 4 3; stroke: #e0a800; }
+.trend .mark.high { stroke: #b3261e; }

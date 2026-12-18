@@ -26,11 +26,11 @@ export interface PanelRow {
 }
 
 const PRIORITY_RANK: Record<string, number> = { HIGH: 0, MEDIUM: 1 };
-const STATE_RANK: Record<string, number> = { ACTIVE: 0, ACKNOWLEDGED: 1, RESOLVED: 2 };
 
 /**
- * Every open alarm of the signed-in user's patients, the one that needs a person first:
- * active before acknowledged, HIGH before MEDIUM, and the oldest first among equals.
+ * Every open alarm of the signed-in user's patients in the order REQ-VIEW-02 asks for: by priority
+ * (HIGH first), then by start time, oldest first. An alarm that was acknowledged keeps its place; the
+ * state is shown on its row and it loses its button.
  */
 export function panelRows(sessions: OverviewSession[]): PanelRow[] {
   const rows: PanelRow[] = [];
@@ -49,7 +49,6 @@ export function panelRows(sessions: OverviewSession[]): PanelRow[] {
   }
   return rows.sort(
     (a, b) =>
-      (STATE_RANK[a.alarm.state] ?? 9) - (STATE_RANK[b.alarm.state] ?? 9) ||
       (PRIORITY_RANK[a.alarm.priority] ?? 9) - (PRIORITY_RANK[b.alarm.priority] ?? 9) ||
       a.alarm.started_at.localeCompare(b.alarm.started_at) ||
       a.alarm.id.localeCompare(b.alarm.id),

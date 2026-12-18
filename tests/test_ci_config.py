@@ -59,8 +59,8 @@ def project_floor() -> str:
     return match.group(1)
 
 
-def test_the_workflow_has_the_three_jobs_and_runs_on_push_pull_request_night_and_request() -> None:
-    assert set(jobs()) == {"lint", "test", "system"}
+def test_the_workflow_has_its_jobs_and_runs_on_push_pull_request_night_and_request() -> None:
+    assert set(jobs()) == {"lint", "test", "web", "web-real", "system"}
     found = triggers()
     assert found["push"]["branches"] == ["main"]
     assert {"pull_request", "schedule", "workflow_dispatch"} <= set(found)
@@ -76,6 +76,9 @@ def test_the_lint_job_runs_the_checks_the_readme_tells_a_developer_to_run() -> N
 
 def test_every_job_installs_the_project_with_its_dev_extras() -> None:
     for name in jobs():
+        if name == "web":  # the page's own checks need Node, not Python (docs/ui-testing.md)
+            assert "npm ci" in commands(name)
+            continue
         assert 'pip install -e ".[dev]"' in commands(name), name
 
 
@@ -107,6 +110,10 @@ def test_the_system_tests_run_only_at_night_or_when_asked_and_no_other_job_start
     assert jobs()["system"]["env"]["PULSEGUARD_SYSTEM_TESTS"] == "1"
     assert commands("system")[-2] == "pytest tests/system -q"
     assert commands("system")[-1] == "robot -A acceptance/robot.args acceptance/suites"
+    assert jobs()["web-real"]["if"] == condition  # the slow browser run goes with the night job
+    assert commands("web-real")[-1] == "npm run test:e2e:real"
+    assert "e2e:real" not in " ".join(commands("web"))  # a push does not wait for it
+    assert commands("web")[-1] == "npm run test:e2e:mocked"
     assert "PULSEGUARD_SYSTEM_TESTS" not in jobs()["test"]["env"]
     assert commands("test")[-1] == "pytest -q"  # everything, not a chosen part of it
 

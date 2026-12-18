@@ -46,6 +46,14 @@ export interface Drawn {
   bands: string[];
   yTicks: { y: number; label: string }[];
   xTicks: { x: number; label: string }[];
+  /** where alarms started on the same time line (REQ-VIEW-03); only those inside the axis */
+  marks: { x: number; priority: string; label: string }[];
+}
+
+export interface AlarmMark {
+  t: number;
+  priority: string;
+  label: string;
 }
 
 const num = (v: number) => v.toFixed(1);
@@ -61,6 +69,7 @@ export function layout(
   to: number,
   geometry: Geometry,
   gapMs: number,
+  alarmMarks: AlarmMark[] = [],
 ): Drawn {
   const { width, height, pad } = geometry;
   const [low, high] = yRange(parameter, points);
@@ -95,5 +104,8 @@ export function layout(
     const minutesAgo = Math.round((to - t) / 60000);
     return { x: x(t), label: minutesAgo === 0 ? "now" : `-${minutesAgo} min` };
   });
-  return { lines, bands, yTicks, xTicks };
+  const marks = alarmMarks
+    .filter((m) => m.t >= from && m.t <= to)
+    .map((m) => ({ x: x(m.t), priority: m.priority, label: m.label }));
+  return { lines, bands, yTicks, xTicks, marks };
 }

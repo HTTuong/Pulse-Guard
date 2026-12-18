@@ -110,7 +110,7 @@ function Overview({ token, user, onSessionEnded, unitList }: Props & { unitList:
           </h2>
           <div className="trend-grid">
             {(["PR", "SPO2", "RR"] as const).map((parameter) => (
-              <TrendChart key={`${chosen.session_id}-${parameter}`} token={token} sessionId={chosen.session_id} parameter={parameter} />
+              <TrendChart key={`${chosen.session_id}-${parameter}`} token={token} sessionId={chosen.session_id} parameter={parameter} alarms={chosen.open_alarms} />
             ))}
           </div>
         </section>

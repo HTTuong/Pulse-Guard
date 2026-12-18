@@ -9,7 +9,10 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:e2e:mocked": "playwright test --project=mocked",
+    "test:e2e:real": "playwright test --project=real"
   },
   "dependencies": {
     "react": "^19.3.1",

@@ -74,6 +74,34 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  web:
+    name: Central view (types, unit, mocked browser)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: npm run typecheck
+        working-directory: web
+      - run: npm test
+        working-directory: web
+      # The runner's own Chrome is used (web/playwright.config.ts); a mocked test needs no backend.
+      - run: npm run test:e2e:mocked
+        working-directory: web
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-mocked
+          path: web/test-results
+          if-no-files-found: ignore
+          retention-days: 14
+
   system:
     name: System and acceptance tests
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -126,4 +154,50 @@ jobs:
           name: robot-acceptance
           path: reports/robot
           if-no-files-found: error
+          retention-days: 14
+
+  web-real:
+    name: Central view in a real browser (night)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PULSEGUARD_TEST_ADMIN_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      # The real project of web/playwright.config.ts: the page, the backend, PostgreSQL and the
+      # simulator together (docs/ui-testing.md). It takes about 1.5 minutes.
+      - run: npm run test:e2e:real
+        working-directory: web
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-real
+          path: web/test-results
+          if-no-files-found: ignore
           retention-days: 14

@@ -47,7 +47,13 @@ numbers that matter:
 ## Consequences
 
 - **Load:** one request per viewer every 2 s, so 0.5 requests a second for each open view. Ten
-  viewers are 5 requests a second. The size of one answer is measured in lesson 30/01 (`docs/ui-testing.md`); the revisit thresholds below are the guard until then.
+  viewers are 5 requests a second. Measured on the test machine (2 CPU cores,
+  backend, PostgreSQL and 12 simulators on the same box), 12 patients in one unit, one viewer,
+  100 requests: an answer is **13.4 KB** (about 1.1 KB a patient), median **94 ms**, 95th
+  percentile **179 ms**. Fifty viewers of a 12-bed unit would be 25 requests a second and about
+  330 KB/s; the answer time with that many viewers at once was **not** measured, which is why the
+  1 s threshold below is a threshold to watch and not a claim that 50 is safe (see
+  `docs/ui-testing.md`).
 - **Latency:** a change reaches the screen in at most 2 s plus the answer time, on top of the
   backend's own delay. An alarm on screen is up to about 2 s behind the engine. For this ward this
   is inside what a nurse notices; it is not a hard real-time channel and is not claimed to be.

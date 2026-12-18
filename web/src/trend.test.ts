@@ -80,3 +80,14 @@ describe("layout", () => {
     expect(drawn.lines).toEqual([]);
   });
 });
+
+describe("alarms on the same time line (REQ-VIEW-03)", () => {
+  it("places an alarm at its start time and leaves out one outside the axis", () => {
+    const marks = [
+      { t: T0 + 5000, priority: "HIGH", label: "Pulse rate too high" },
+      { t: T0 - 1000, priority: "MEDIUM", label: "before the axis" },
+    ];
+    const drawn = layout("PR", [], T0, T0 + 10000, G, 20000, marks);
+    expect(drawn.marks).toEqual([{ x: 200, priority: "HIGH", label: "Pulse rate too high" }]);
+  });
+});

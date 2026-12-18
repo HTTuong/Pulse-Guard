@@ -28,16 +28,16 @@ const session = (bed: string, alarms: Alarm[]): OverviewSession => ({
 });
 
 describe("alarm panel order", () => {
-  it("puts active before acknowledged, HIGH before MEDIUM, older before newer", () => {
+  it("orders by priority, then start time, oldest first (REQ-VIEW-02), whatever the state", () => {
     const rows = panelRows([
       session("B1", [
-        alarm({ id: "ack-high", state: "ACKNOWLEDGED", priority: "HIGH" }),
+        alarm({ id: "ack-high", state: "ACKNOWLEDGED", priority: "HIGH", started_at: "2026-12-18T09:00:00Z" }),
         alarm({ id: "act-med-new", started_at: "2026-12-18T10:05:00Z" }),
         alarm({ id: "act-med-old", started_at: "2026-12-18T10:01:00Z" }),
       ]),
       session("B2", [alarm({ id: "act-high", priority: "HIGH", started_at: "2026-12-18T10:09:00Z" })]),
     ]);
-    expect(rows.map((r) => r.alarm.id)).toEqual(["act-high", "act-med-old", "act-med-new", "ack-high"]);
+    expect(rows.map((r) => r.alarm.id)).toEqual(["ack-high", "act-high", "act-med-old", "act-med-new"]);
   });
   it("says whose alarm it is and whether it needs a person", () => {
     const [row] = panelRows([session("B1", [alarm({})])]);
