@@ -79,7 +79,7 @@ def wards(ward: Ward) -> Iterator[Wards]:
     )
 
 
-def no_secret(body: str, secret: tuple[str, str, str]) -> bool:
+def no_secret(body: str, secret: tuple[str, ...]) -> bool:
     return not any(word in body for word in secret)
 
 

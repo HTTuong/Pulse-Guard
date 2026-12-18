@@ -10,6 +10,7 @@ worse, to hide a real fault among them. Three kinds of test:
 """
 
 import re
+from collections.abc import Iterator
 
 import pytest
 from sqlalchemy import text
@@ -299,7 +300,7 @@ def test_a_body_of_exactly_1_mb_is_read_and_one_byte_more_is_413(scene: Scene) -
 def test_the_limit_holds_without_a_content_length_header(scene: Scene) -> None:
     """F-26: the first check read the header only. A body sent in chunks has none."""
 
-    def chunks():  # type: ignore[no-untyped-def]
+    def chunks() -> Iterator[bytes]:
         yield b'{"monitor":"SN-PM-0001","padding":"'
         for _ in range(3000):
             yield b"x" * 1000
