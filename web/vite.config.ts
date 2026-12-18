@@ -8,7 +8,7 @@ const proxy = { "/api": { target: api, changeOrigin: false } };
 
 export default defineConfig({
   plugins: [react()],
-  server: { proxy, port: 5173 },
-  preview: { proxy, port: Number(process.env.PULSEGUARD_WEB_PORT ?? 4173), strictPort: true },
+  server: { proxy, host: "127.0.0.1", port: 5173 },
+  preview: { proxy, host: "127.0.0.1", port: Number(process.env.PULSEGUARD_WEB_PORT ?? 4173), strictPort: true },
   test: { include: ["src/**/*.test.ts"], environment: "node" },
 });
