@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any
 
 import gevent
+import gevent.lock
 from locust import FastHttpUser, User, constant, events, task
 
 from pulseguard.clock import to_wire
@@ -53,6 +54,12 @@ WORLD = json.loads(
 )
 BEDS: list[dict[str, Any]] = WORLD["beds"]
 DEVICES = [{"bed": bed, **sensor} for bed in BEDS if bed["monitored"] for sensor in bed["sensors"]]
+# An ingest user is a monitor without the process, so its sensors' sequence numbers are its own
+# business. A run starts them at 4 times the second it began: a device makes at most 2 readings a
+# second, so that is above whatever an earlier run, started at least a second before, got to. One
+# world then serves many runs (perf/limits.py).
+FIRST_SEQ = (int(time.time()) - 1_700_000_000) * 4  # well inside the 32 bits of a seq
+SIGN_IN = gevent.lock.Semaphore()
 ACK_LIMIT_S = 5.0  # a reading with no ACK after this long counts as a failure
 
 
@@ -149,11 +156,18 @@ class DashboardUser(FastHttpUser):
     host = WORLD["base_url"]
     wait_time = constant(2)  # ADR-005: poll every 2 s
 
+    token: str | None = (
+        None  # one sign-in for all the views of a run, as a nurse signs in once a shift
+    )
+
     def on_start(self) -> None:
-        answer = self.client.post(
-            "/api/v1/auth/login", json=WORLD["nurse"], name="POST /auth/login"
-        ).json()
-        self.headers = {"Authorization": f"Bearer {answer['access_token']}"}
+        with SIGN_IN:  # the first view signs in, the others wait for its token
+            if DashboardUser.token is None:
+                answer = self.client.post(
+                    "/api/v1/auth/login", json=WORLD["nurse"], name="POST /auth/login"
+                ).json()
+                DashboardUser.token = str(answer["access_token"])
+        self.headers = {"Authorization": f"Bearer {DashboardUser.token}"}
         self.sessions: list[str] = []
 
     @task(10)
@@ -206,6 +220,7 @@ class IngestUser(FastHttpUser):
                 scenario_named("normal"),
                 random.randrange(10**6),
                 datetime.now(UTC),
+                first_seq=FIRST_SEQ,
             )
             for s in self.bed["sensors"]
         ]

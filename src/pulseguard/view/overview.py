@@ -18,9 +18,21 @@ from sqlalchemy.orm import Session
 from pulseguard.alarms.schemas import AlarmOut
 from pulseguard.alarms.service import alarm_out
 from pulseguard.clock import to_wire
-from pulseguard.measurements.queries import current_values
+from pulseguard.devices.assignments import open_assignments_many
+from pulseguard.measurements.queries import current_values_many
 from pulseguard.measurements.rules import PARAMETERS_OF_KIND
-from pulseguard.models import PARAMETERS, Alarm, Bed, BedStay, Device, MonitoringSession, Unit
+from pulseguard.models import (
+    PARAMETERS,
+    Alarm,
+    Bed,
+    BedStay,
+    Device,
+    DeviceAssignment,
+    DeviceConnection,
+    MonitoringSession,
+    Patient,
+    Unit,
+)
 from pulseguard.sessions.schemas import PatientOut
 from pulseguard.sessions.service import session_out
 from pulseguard.view.alarms import open_alarms
@@ -66,6 +78,30 @@ def affects(alarm: Alarm, parameter: str, device_kind: str | None) -> bool:
     return parameter in PARAMETERS_OF_KIND.get(device_kind or "", set())
 
 
+def connections_of(
+    db: Session, assigned: dict[uuid.UUID, list[tuple[DeviceAssignment, Device]]]
+) -> dict[uuid.UUID, DeviceConnection]:
+    """The connection rows of the devices, and of the monitors that reported them: two queries."""
+    device_ids = {device.id for pairs in assigned.values() for _, device in pairs}
+    rows = {
+        row.device_id: row
+        for row in db.scalars(
+            select(DeviceConnection).where(DeviceConnection.device_id.in_(device_ids))
+        )
+    }
+    reporters = {r.reported_by for r in rows.values() if r.reported_by is not None} - set(rows)
+    if reporters:
+        for row in db.scalars(
+            select(DeviceConnection).where(DeviceConnection.device_id.in_(reporters))
+        ):
+            rows[row.device_id] = row
+    return rows
+
+
+def patients_of(db: Session, patient_ids: set[uuid.UUID]) -> dict[uuid.UUID, Patient]:
+    return {p.id: p for p in db.scalars(select(Patient).where(Patient.id.in_(patient_ids)))}
+
+
 def overview(db: Session, units: frozenset[uuid.UUID], now: datetime) -> OverviewOut:
     rows = db.execute(
         select(MonitoringSession, Bed)
@@ -81,11 +117,19 @@ def overview(db: Session, units: frozenset[uuid.UUID], now: datetime) -> Overvie
     device_ids = {a.device_id for alarms in by_session.values() for a in alarms if a.device_id}
     devices = db.scalars(select(Device).where(Device.id.in_(device_ids)))
     kinds: dict[uuid.UUID, str] = {device.id: device.kind for device in devices}
+    # One query for each kind of thing, not one for each patient (F-21).
+    session_ids = [session.id for session, _ in rows]
+    newest = current_values_many(db, session_ids)
+    assigned = open_assignments_many(db, session_ids)
+    known = connections_of(db, assigned)
+    # Held until the end: the session's identity map is weak, and `session_out` finds each patient
+    # there instead of asking for it.
+    _keep_alive = patients_of(db, {session.patient_id for session, _ in rows})
     sessions = []
     for session, bed in rows:
         alarms = by_session[session.id]
-        values = current_values(db, session.id)
-        out = session_out(db, session, now)
+        values = newest[session.id]
+        out = session_out(db, session, now, bed, assigned[session.id], known)
         vitals = []
         for parameter in PARAMETERS:
             reading = values.get(parameter)

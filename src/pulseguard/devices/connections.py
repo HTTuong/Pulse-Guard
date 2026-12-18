@@ -11,6 +11,7 @@ Times: a monitor's are the server's clock; a sensor's are the times in the monit
 """
 
 import uuid
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
@@ -73,9 +74,21 @@ def reported_by_this_monitor(db: Session, sensor_id: uuid.UUID, monitor_id: uuid
     return row is not None and row.reported_by == monitor_id
 
 
-def status(db: Session, device: Device, now: datetime) -> tuple[str, datetime | None]:
-    """(state, since) as shown to people: CONNECTED, LOST or UNKNOWN (never reported)."""
-    row = db.get(DeviceConnection, device.id)
+def status(
+    db: Session,
+    device: Device,
+    now: datetime,
+    known: Mapping[uuid.UUID, DeviceConnection] | None = None,
+) -> tuple[str, datetime | None]:
+    """(state, since) as shown to people: CONNECTED, LOST or UNKNOWN (never reported).
+
+    `known` holds the connection rows a caller has loaded for many devices at once (the overview,
+    F-21); a device not in it has no row. Without it each row is asked for here."""
+
+    def row_of(device_id: uuid.UUID) -> DeviceConnection | None:
+        return known.get(device_id) if known is not None else db.get(DeviceConnection, device_id)
+
+    row = row_of(device.id)
     if row is None:
         return "UNKNOWN", None
     if device.kind == "PATIENT_MONITOR":
@@ -83,7 +96,7 @@ def status(db: Session, device: Device, now: datetime) -> tuple[str, datetime | 
             return "LOST", row.last_seen_at
         return row.state, row.since
     if row.state == "CONNECTED" and row.reported_by is not None:
-        monitor = db.get(DeviceConnection, row.reported_by)
+        monitor = row_of(row.reported_by)
         if monitor is not None and now - monitor.last_seen_at >= LOST_AFTER:
             return "LOST", max(row.since, monitor.last_seen_at)
     return row.state, row.since

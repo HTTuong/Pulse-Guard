@@ -20,6 +20,16 @@ def current_monitor(
     authorization: Annotated[str | None, Header()] = None,
 ) -> Device:
     """The calling monitor, or 401. A retired monitor's credential stops working at once."""
+    try:
+        monitor = which_monitor(request, db, authorization)
+    except BaseException:
+        db.rollback()
+        raise
+    db.commit()  # only read so far: give the connection back (see current_actor, F-22)
+    return monitor
+
+
+def which_monitor(request: Request, db: Session, authorization: str | None) -> Device:
     refused = ApiError(401, "UNAUTHENTICATED", "Device credential required")
     scheme, _, credential = (authorization or "").partition(" ")
     if scheme != "Bearer" or not credential or " " in credential:

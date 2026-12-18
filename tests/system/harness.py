@@ -155,6 +155,7 @@ class System:
     tokens: dict[str, str] = field(default_factory=dict)
     toxiproxy: Any = None  # a tests.system.toxiproxy.Toxiproxy, once a test asks for links
     database_proxied: bool = False  # the backend reaches PostgreSQL through a link (26/01)
+    backend_workers: int = 1  # uvicorn worker processes; the load tests (perf/) try more
     ward_beds: int = 12  # beds of W1; the load tests (perf/) ask for more
 
     # ---- start and stop -----------------------------------------------------------------
@@ -201,7 +202,8 @@ class System:
             backend_env["PULSEGUARD_DATABASE_URL"] = through.render_as_string(hide_password=False)
         self.processes["backend"] = Process(
             "backend",
-            [sys.executable, "-m", "uvicorn", "pulseguard.main:app", "--port", str(self.port)],
+            [sys.executable, "-m", "uvicorn", "pulseguard.main:app", "--port", str(self.port),
+             "--workers", str(self.backend_workers)],
             backend_env, self.workdir,
         )  # fmt: skip
         self.start_backend()

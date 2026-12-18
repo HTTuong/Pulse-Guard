@@ -2,6 +2,7 @@
 This file imports no other module, so any module may call it."""
 
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -19,6 +20,26 @@ def open_assignments(db: Session, session_id: uuid.UUID) -> list[tuple[DeviceAss
         .order_by(Device.kind, Device.serial)
     ).all()
     return [(row[0], row[1]) for row in rows]
+
+
+def open_assignments_many(
+    db: Session, session_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, list[tuple[DeviceAssignment, Device]]]:
+    """`open_assignments` of many sessions in one query, in the same order for each."""
+    result: dict[uuid.UUID, list[tuple[DeviceAssignment, Device]]] = {
+        sid: [] for sid in session_ids
+    }
+    rows = db.execute(
+        select(DeviceAssignment, Device)
+        .join(Device, Device.id == DeviceAssignment.device_id)
+        .where(
+            DeviceAssignment.session_id.in_(list(result)), DeviceAssignment.unassigned_at.is_(None)
+        )
+        .order_by(Device.kind, Device.serial)
+    ).all()
+    for assignment, device in rows:
+        result[assignment.session_id].append((assignment, device))
+    return result
 
 
 def end_assignment(

@@ -25,9 +25,9 @@ from sqlalchemy import create_engine, text
 from tests.system.harness import PASSWORD, System
 
 
-def build(beds: int, monitors: int, out: Path, admin_url: str) -> System:
+def build(beds: int, monitors: int, out: Path, admin_url: str, workers: int = 1) -> System:
     workdir = Path(tempfile.mkdtemp(prefix="pulseguard-perf-"))
-    system = System(admin_url, workdir, ward_beds=beds)
+    system = System(admin_url, workdir, ward_beds=beds, backend_workers=workers)
     system.up()
     # A nurse's overview of a ward must not be a different thing from the one under test, so the
     # patients are in one unit, as a real ward would be.
@@ -93,6 +93,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--beds", type=int, default=50)
     parser.add_argument("--monitors", type=int, default=None)
+    parser.add_argument("--workers", type=int, default=1, help="backend worker processes")
     parser.add_argument(
         "--out", type=Path, default=Path(tempfile.gettempdir()) / "pulseguard-perf" / "world.json"
     )
@@ -102,7 +103,7 @@ def main() -> None:
     )
     args = parser.parse_args()
     monitors = args.beds if args.monitors is None else args.monitors
-    system = build(args.beds, monitors, args.out, args.admin_url)
+    system = build(args.beds, monitors, args.out, args.admin_url, args.workers)
     print(f"ready: {args.beds} beds, {monitors} monitors, {args.out}", flush=True)
     stop = []
     signal.signal(signal.SIGTERM, lambda *_: stop.append(1))
