@@ -361,7 +361,7 @@ No numbered finding: the tests were written first and failed for the right reaso
 
 - Found: 2026-12-18, d284, lesson 32/01, by accident: a load test that started its sequence numbers at four times the clock got an HTTP 500 for every batch.
 - Result: `seq` is an integer of 32 bits in the database; the API accepts any integer of 1 or more, so the insert failed in PostgreSQL and the whole batch was a 500 (a bug-like answer, and the monitor retries it for ever).
-- Severity: Low in practice (a sensor does not count so far) and Medium as an input check: a client can make any batch a 500 with one number. Handled in lesson 33/01 (security testing), where the input limits are tested together.
+- Severity: Low in practice (a sensor does not count so far) and Medium as an input check: a client can make any batch a 500 with one number. Fixed in lesson 33/01 (security testing): `seq` and `event_seq` above 2 147 483 647 are 400 (`src/pulseguard/inputs.py`, `MAX_SEQ`); 2 147 483 647 itself is stored. Test: `tests/security/test_invalid_input.py::test_a_seq_over_32_bits_is_400_and_the_largest_one_is_stored`.
 
 ## F-24: far above its capacity the backend slows for everyone instead of refusing some
 
@@ -371,3 +371,46 @@ No numbered finding: the tests were written first and failed for the right reaso
 - Part found on the way and fixed: the check of who is calling kept a database connection until the route finished, so waiting requests held the pool (same family as F-22). `current_actor` and `current_monitor` now end their read-only transaction before the route runs; `tests/test_db_pool.py` has a test for each side. The 160-view run went from 2 answers a second (all connections "idle in transaction") to 9.
 - Severity: Medium. The limit is the box and not a defect (ADR-005 already names about 50 views as the threshold to watch), but nothing refuses work beyond it, so a crowd of views slows the monitors' ingest too.
 - Not fixed: shedding load (a limit of concurrent requests that answers 503 with `Retry-After`, or a separate worker for ingest) is a design decision for the user, with the options in `docs/performance.md`.
+
+## F-25: a NUL character in any text was a 500
+
+- Found: 2026-12-18, d285, lesson 33/01, by the sweep of awkward values over every body field (`tests/security/test_invalid_input.py`).
+- Steps: `POST /auth/login` with `"email": "a\u0000b"`; `POST /users` with a NUL in `email` or `display_name`; `POST /ingest/batches` with a NUL in a reading's `device`.
+- Result: 500 `INTERNAL`. PostgreSQL cannot store NUL in text, so the insert or the query failed. `POST /patients` and `POST /devices` were already 400 only because their fields have a pattern.
+- Severity: Medium. Login is the one route without a token, so any stranger could make 500s at will, and on ingest one reading with a NUL made the monitor retry the whole batch for ever.
+- Fixed: all request bodies now derive from `Input` (`src/pulseguard/inputs.py`), which refuses a NUL in any string or key at any depth with a 400 before a rule of the route runs. Mutant (check removed) fails 5 cases.
+
+## F-26: the 1 MB limit looked at the `Content-Length` header only
+
+- Found: 2026-12-18, d285, lesson 33/01, by reading the check while writing the oversize tests.
+- Steps: send a 3 MB body in chunks (no `Content-Length`) to `/ingest/batches`; or a 2 MB body to `/auth/login` without a token.
+- Result: the first was read and parsed in full (a 400 only because the JSON was not a batch); the second was read in full as well, since the limit existed on ingest only. Even with the header, FastAPI had read the whole body before the dependency that checked it ran.
+- Severity: Medium. A stranger can make the backend read and parse any amount of data on the unauthenticated route.
+- Fixed: a small ASGI middleware (`src/pulseguard/api/body_limit.py`) counts the bytes as they arrive, for every route, and answers 413 (`BATCH_TOO_LARGE` on ingest, `BODY_TOO_LARGE` elsewhere) before anything else runs, with or without the header, and also when the header lies. A body of exactly 1 000 000 bytes is read; one byte more is 413. `docs/api.md` and `docs/openapi.yaml` list 413 on every route with a body.
+
+## F-27: a list of unit codes had no limit; 100 000 of them answered 503
+
+- Found: 2026-12-18, d285, lesson 33/01, by the sweep.
+- Result: `POST /users` with `unit_codes` of 100 000 items made one query with 100 000 parameters; the driver refused it and the answer was 503 "database unavailable", which sends an on-call person to the wrong place.
+- Severity: Low (admin only) to Medium (the wrong status).
+- Fixed: at most 100 codes (`MAX_LIST`), 400 above; `events` of a batch uses the same constant.
+
+## F-28: a unit listed twice in `unit_codes` was a 500
+
+- Found: 2026-12-18, d285, lesson 33/01, by the same test (100 times `"W1"`).
+- Result: two equal rows for `user_unit`, a primary key violation, 500.
+- Fixed: a list with a repeated code is 400 (`UnitCodes` in `src/pulseguard/access/schemas.py`), on create and on change.
+
+## F-29: a nurse sees the session id of every device, also in another ward (accepted)
+
+- Found: 2026-12-18, d285, lesson 33/01, by the cross-ward tests.
+- Result: `GET /devices` lists every device, with `session_id` when it is assigned, to every nurse and technician, because a nurse needs to find a free device. A nurse of W2 can read which session ids of W1 hold devices. No name, record number or bed is in the answer, and every route that takes a session id answers 403 for the other ward. In the same way `GET /sessions/{id}` is 403 for another ward's session and 404 for an id that does not exist, so a valid token can confirm that an id exists.
+- Severity: Low. Ids are random 128-bit values; there is no patient data in these answers.
+- Not changed: noted as accepted in `docs/security-testing.md`. If a stricter rule is wanted, the device list can show `session_id` only for the caller's own units, and the unit check can come before the 404; both are small changes.
+
+## F-30: there is no limit on failed logins
+
+- Found: 2026-12-18, d285, lesson 33/01, by reading the login service for what protects it.
+- Result: a script can try passwords at the speed of bcrypt (about 80 ms a try on the test box, and a wrong password costs the same as a right one on purpose) with no delay, lock or alert.
+- Severity: Medium for a real deployment; for this practice system the passwords of the seeded users are synthetic.
+- Not fixed: a lock, a growing delay or a limit per address is a decision for the user (it can lock out a nurse in an emergency, which is its own risk in a ward). Options are in `docs/security-testing.md`.

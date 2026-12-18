@@ -14,6 +14,7 @@ from pulseguard.access.tokens import MIN_SECRET_LENGTH
 from pulseguard.alarms.router import router as alarms_router
 from pulseguard.alarms.watchdog import sweep
 from pulseguard.api import health
+from pulseguard.api.body_limit import BodyLimit
 from pulseguard.clock import Clock, SystemClock
 from pulseguard.config import Settings
 from pulseguard.db import make_engine, make_sessionmaker
@@ -82,6 +83,7 @@ def create_app(
     app.state.sessionmaker = make_sessionmaker(app.state.engine)
     app.state.clock = clock or SystemClock()
     errors.install(app)
+    app.add_middleware(BodyLimit)
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(access_router, prefix=API_PREFIX)
     app.include_router(sessions_router, prefix=API_PREFIX)
