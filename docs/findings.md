@@ -414,3 +414,11 @@ No numbered finding: the tests were written first and failed for the right reaso
 - Result: a script can try passwords at the speed of bcrypt (about 80 ms a try on the test box, and a wrong password costs the same as a right one on purpose) with no delay, lock or alert.
 - Severity: Medium for a real deployment; for this practice system the passwords of the seeded users are synthetic.
 - Not fixed: a lock, a growing delay or a limit per address is a decision for the user (it can lock out a nurse in an emergency, which is its own risk in a ward). Options are in `docs/security-testing.md`.
+
+## F-31: when the link is too slow, the sensors resend and make it slower
+
+- Found: 2026-12-19, d286, lesson 34/01, by holding the loopback to 64 kbit/s with 20 sensors (they need 104 kbit/s).
+- Result: the answer to a reading took 1.7 s at p95 and 7.2 s at most, so the 3 s resend of P-16 fired: the sensors sent 3 094 readings again and 48 % more bytes crossed the link for the same readings. With 256 kbit/s nobody resent (0). A resend of a reading that was only late does not help it, and costs the link that made it late. Each sensor resends up to 50 readings every 3 s (P-15, P-16).
+- Severity: Low to Medium. No reading was lost and the monitor stores a repeated `seq` once. A real ward link is much faster than the 64 kbit/s used here, so this matters for a weak link (a shared wifi, a congested ward).
+- Not changed: P-16 is a protocol rule (a fixed 3 s, ADR-004), and changing it is a decision for the user. Options: wait longer after each unanswered try (3, 6, 12 s, with the jitter of P-19), resend only the oldest unanswered reading, or lower the 50 waiting readings when answers are late.
+- Evidence: `docs/network-lab.md`, section 2.4.

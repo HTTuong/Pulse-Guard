@@ -23,3 +23,12 @@ python -m labs.asyncio_echo.echo send --port 7700 hello world  # in another: HEL
 What went wrong while writing it, and is part of the lesson:
 
 - The test of a task that swallows cancellation hung the whole test run twice. First, `asyncio.run` cancels leftover tasks at the end and waits for them, and the stubborn task ignored that too. Then `async with asyncio.timeout` around `await task` hung as well: on timeout it cancels the waiting task, that cancel is passed on to the awaited task, and the stubborn task swallowed it again. The test now waits with `asyncio.wait(..., timeout=...)`, which does not cancel what it waits for, and gives the stubborn task a flag of its own to stop.
+
+## netlab (lesson 34/01)
+
+Linux network tools on the real sensor link: `tcpdump`, `ss`, `tc` and `iptables` to make it worse, and `socat` for a virtual serial port. The experiments, with their numbers, are in [`docs/network-lab.md`](../docs/network-lab.md); the tests that keep them true are in `tests/labs/test_netlab.py`. Tests that need root or a tool the machine lacks (`netem` here) are skipped with the reason.
+
+```bash
+python -m labs.netlab can          # which tools this machine allows
+sudo python -m pytest tests/labs/test_netlab.py -rs
+```
