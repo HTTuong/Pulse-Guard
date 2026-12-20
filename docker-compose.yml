@@ -1,4 +1,59 @@
-# Local stack: PostgreSQL 17 and the backend. Port 5434 so it can run next to Project 2's database on 5433.
+# The whole system on one machine (lesson 36/01).
+#
+#   ./scripts/demo.sh                          one command: builds, starts and seeds a demo ward
+#   docker compose up --build -d               the database, the backend and the dashboard
+#   docker compose --profile demo up -d        ... plus the monitors and sensors of two beds
+#   docker compose --profile test run --rm tests   the Python tests, in a container
+#   docker compose up -d db                    only the database, for local development
+#
+# PostgreSQL is on port 5434 of the host so it can run next to Project 2's database on 5433.
+# Everything published to the host listens on 127.0.0.1 only: this is a demo with fake data.
+
+x-python: &python
+  build:
+    context: .
+    target: app
+  image: pulseguard/app:dev
+  environment: &python-env
+    PULSEGUARD_DATABASE_URL: postgresql+psycopg://pulseguard:${POSTGRES_PASSWORD:-pulseguard}@db:5432/pulseguard
+    # Empty unless set in .env; the backend then refuses to start with a clear message. Not `:?`,
+    # which would also stop `docker compose up -d db` (Project 2).
+    PULSEGUARD_JWT_SECRET: ${PULSEGUARD_JWT_SECRET:-}
+
+# A patient monitor: its credential is in /demo, written once by `seed`. It is read inside the
+# shell, so it is in no command line and no `docker inspect` output.
+x-monitor: &monitor
+  <<: *python
+  profiles: [demo]
+  volumes:
+    - demo:/demo
+  environment: {}
+  depends_on:
+    seed:
+      condition: service_completed_successfully
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 7600), 2)"]
+    # A check is a connection the monitor logs (opened, closed): often at the start, rarely later.
+    interval: 15s
+    start_period: 20s
+    start_interval: 2s
+    timeout: 3s
+    retries: 3
+
+# A sensor: runs the same scenario again and again. Its sequence numbers are kept in /demo
+# (--state), so a restart goes on from where it was (P-14).
+x-sensor: &sensor
+  <<: *python
+  profiles: [demo]
+  volumes:
+    - demo:/demo
+  environment: {}
+  restart: unless-stopped
+  # The image checks the backend's port; a sensor has none, and would show as unhealthy.
+  healthcheck:
+    disable: true
+
 services:
   db:
     image: postgres:17
@@ -7,7 +62,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pulseguard}
       POSTGRES_DB: pulseguard
     ports:
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -17,17 +72,91 @@ services:
       retries: 15
 
   backend:
-    build: .
-    environment:
-      PULSEGUARD_DATABASE_URL: postgresql+psycopg://pulseguard:${POSTGRES_PASSWORD:-pulseguard}@db:5432/pulseguard
-      # Empty unless set in .env; the backend then refuses to start with a clear message. Not `:?`,
-      # which would also stop `docker compose up -d db` (Project 2).
-      PULSEGUARD_JWT_SECRET: ${PULSEGUARD_JWT_SECRET:-}
+    <<: *python
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build: ./web
+    image: pulseguard/web:dev
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # Runs once: the unit, the users, two beds with patients and devices. Safe to run again.
+  seed:
+    <<: *python
+    profiles: [demo]
+    command: ["python", "-m", "pulseguard.demo", "--backend", "http://backend:8000", "--out", "/demo"]
+    environment:
+      <<: *python-env
+      PULSEGUARD_DEMO_PASSWORD: ${PULSEGUARD_DEMO_PASSWORD:-}
+    volumes:
+      - demo:/demo
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: "no"
+    healthcheck:
+      disable: true
+
+  monitor-1:
+    <<: *monitor
+    command: ["sh", "-c", "PULSEGUARD_MONITOR_CREDENTIAL=$$(cat /demo/SN-PM-0001.credential) exec python -m pulseguard.monitor --host 0.0.0.0 --port 7600 --serial SN-PM-0001 --backend http://backend:8000 --buffer /demo/SN-PM-0001.sqlite3"]
+
+  monitor-2:
+    <<: *monitor
+    command: ["sh", "-c", "PULSEGUARD_MONITOR_CREDENTIAL=$$(cat /demo/SN-PM-0002.credential) exec python -m pulseguard.monitor --host 0.0.0.0 --port 7600 --serial SN-PM-0002 --backend http://backend:8000 --buffer /demo/SN-PM-0002.sqlite3"]
+
+  # Bed 1: SpO2 falls to 88 in the first minute (desaturation). Bed 2: PR rises to 140 (tachycardia).
+  # Each run lasts 300 s and starts again, so the alarms come back; respiration is normal.
+  sensor-po-1:
+    <<: *sensor
+    command: ["sh", "-c", "while true; do python -m pulseguard.simulator --connect monitor-1:7600 --device SN-PO-0001 --device-type PULSE_OXIMETER --scenario desaturation --seconds 300 --seed 1 --state /demo/SN-PO-0001.seq.json; sleep 1; done"]
+    depends_on:
+      monitor-1:
+        condition: service_healthy
+
+  sensor-re-1:
+    <<: *sensor
+    command: ["sh", "-c", "while true; do python -m pulseguard.simulator --connect monitor-1:7600 --device SN-RE-0001 --device-type RESPIRATION --scenario normal --seconds 300 --seed 2 --state /demo/SN-RE-0001.seq.json; sleep 1; done"]
+    depends_on:
+      monitor-1:
+        condition: service_healthy
+
+  sensor-po-2:
+    <<: *sensor
+    command: ["sh", "-c", "while true; do python -m pulseguard.simulator --connect monitor-2:7600 --device SN-PO-0002 --device-type PULSE_OXIMETER --scenario tachycardia --seconds 300 --seed 3 --state /demo/SN-PO-0002.seq.json; sleep 1; done"]
+    depends_on:
+      monitor-2:
+        condition: service_healthy
+
+  sensor-re-2:
+    <<: *sensor
+    command: ["sh", "-c", "while true; do python -m pulseguard.simulator --connect monitor-2:7600 --device SN-RE-0002 --device-type RESPIRATION --scenario normal --seconds 300 --seed 4 --state /demo/SN-RE-0002.seq.json; sleep 1; done"]
+    depends_on:
+      monitor-2:
+        condition: service_healthy
+
+  # `docker compose --profile test run --rm tests`: the same `pytest -q` as the CI job. It makes
+  # and drops its own databases in the `db` service, which is why that user is a superuser.
+  tests:
+    build:
+      context: .
+      target: test
+    image: pulseguard/tests:dev
+    profiles: [test]
+    environment:
+      PULSEGUARD_TEST_ADMIN_URL: postgresql+psycopg://pulseguard:${POSTGRES_PASSWORD:-pulseguard}@db:5432/postgres
     depends_on:
       db:
         condition: service_healthy
 
 volumes:
   pgdata:
+  demo:

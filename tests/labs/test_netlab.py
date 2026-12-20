@@ -251,7 +251,8 @@ def test_with_a_fifth_of_the_packets_lost_tcp_hides_it_but_answers_come_late() -
     assert retransmissions(packets), "TCP sent segments again; the sensor never knew"
     delays = sorted(ack_delays(packets, lab.port))
     assert delays[len(delays) // 2] < 0.05, "most readings were not touched"
-    assert delays[-1] > 0.15, "a lost one waits for TCP's timer, at least 200 ms"
+    seen = f"{len(retransmissions(packets))} segments again; slowest {delays[-3:]}"
+    assert delays[-1] > 0.15, f"a lost one waits for TCP's timer, at least 200 ms ({seen})"
     assert delays[-1] < 3, "and TCP repairs it before the sensor's own 3 s timer (P-16) fires"
 
 

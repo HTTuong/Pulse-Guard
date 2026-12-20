@@ -10,11 +10,25 @@ Status: backend with the health endpoint, the sessions module (register patients
 
 ## Run with Docker
 
-Needs Docker with Compose.
+Needs Docker with Compose v2. One command builds and starts everything with a demo ward (fake data
+only, everything listens on `127.0.0.1`):
+
+```bash
+./scripts/demo.sh          # database, backend, dashboard, two beds with monitors and sensors
+./scripts/demo.sh test     # the Python tests, in a container
+./scripts/demo.sh down     # stop and delete the data
+```
+
+It makes `.env` with random secrets the first time, then prints the address of the dashboard
+(http://localhost:8080), the users (`nurse@example.com`, `admin@example.com`, `tech@example.com`)
+and the password. How the services depend on each other, what is in the volumes and what was not
+tried is in [`docs/docker.md`](docs/docker.md).
+
+Without the script, by hand:
 
 ```bash
 cp .env.example .env                    # then set POSTGRES_PASSWORD and PULSEGUARD_JWT_SECRET
-docker compose up --build -d
+docker compose up --build -d            # database, backend, dashboard
 curl http://localhost:8000/api/v1/health
 ```
 
