@@ -422,3 +422,11 @@ No numbered finding: the tests were written first and failed for the right reaso
 - Severity: Low to Medium. No reading was lost and the monitor stores a repeated `seq` once. A real ward link is much faster than the 64 kbit/s used here, so this matters for a weak link (a shared wifi, a congested ward).
 - Not changed: P-16 is a protocol rule (a fixed 3 s, ADR-004), and changing it is a decision for the user. Options: wait longer after each unanswered try (3, 6, 12 s, with the jitter of P-19), resend only the oldest unanswered reading, or lower the 50 waiting readings when answers are late.
 - Evidence: `docs/network-lab.md`, section 2.4.
+
+## F-32 to F-35: four faults of the page found by hand (lesson 35/01)
+
+- Found: 2026-12-20, d287, in the exploratory session of `docs/exploratory-testing.md`, by looking at the page in a narrow window and with a hostile name.
+- F-32: the page scrolled sideways below about 560 px (the alarm row is a grid of fixed columns, 564 px at a 375 px window). F-33: a name of 100 characters with no space ran out of its card and made the page 1631 px wide at a 1280 px window. F-34: serial numbers broke at the hyphen and "--" for a missing value broke into two lines. F-35: the browser asked for `/favicon.ico` on every load and got 404.
+- Severity: Low. The central view is meant for a ward screen, but a zoomed page or a laptop window shows the same faults, and a nurse who has to scroll sideways to reach Acknowledge is slower.
+- Fixed in `web/src/styles.css`, `web/src/Dashboard.tsx` and `web/index.html`. Tests: `web/tests/mocked/layout.spec.ts`, which fails on the old CSS (3 of 4) and passes now; F-34 was checked by eye only.
+- Not changed, for Tuong: O-2 to O-4 in `docs/exploratory-testing.md` (the 409 wording, the badge of an acknowledged alarm, the order of the panel).

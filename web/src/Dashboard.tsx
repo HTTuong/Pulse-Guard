@@ -156,7 +156,7 @@ function PatientCard({ session, current, now, selected, onSelect }: CardProps) {
             data-connection={d.connection}
           >
             <span className="dot" aria-hidden="true">{d.alert ? "✕" : d.connection === "CONNECTED" ? "●" : "○"}</span>
-            <span>{d.kindText} {d.serial}</span>
+            <span>{d.kindText} <span className="serial">{d.serial}</span></span>
             <span className="conn" data-testid="connection">{d.text}</span>
           </li>
         ))}

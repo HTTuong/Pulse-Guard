@@ -90,3 +90,7 @@ were tightened (the list must change within 1 s of the click, sooner than the ne
 - Other browsers than Chrome; a screen reader.
 - Many viewers at once; a tab in the background for hours.
 - Alarm sounds: the page makes none (decision for a later lesson, not an oversight).
+
+## What a session by hand found (lesson 35/01)
+
+The three layers above did not catch four faults of layout (a page that scrolls sideways on a narrow window, a long name that leaves its card) because no test looked at the width of the page. They were found by an exploratory session ([`exploratory-testing.md`](exploratory-testing.md)) and now have mocked tests (`web/tests/mocked/layout.spec.ts`). The test of the rule "do not scroll sideways" costs one line (`scrollWidth - clientWidth <= 0`); knowing to ask took a person looking at a phone-sized window.
