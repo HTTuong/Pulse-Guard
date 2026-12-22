@@ -6,6 +6,9 @@ file and check what it must agree on with the rest of the repository.
 """
 
 import re
+import shlex
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -60,7 +63,7 @@ def project_floor() -> str:
 
 
 def test_the_workflow_has_its_jobs_and_runs_on_push_pull_request_night_and_request() -> None:
-    assert set(jobs()) == {"lint", "test", "web", "web-real", "system"}
+    assert set(jobs()) == {"lint", "unit", "api", "protocol", "web", "system", "web-real"}
     found = triggers()
     assert found["push"]["branches"] == ["main"]
     assert {"pull_request", "schedule", "workflow_dispatch"} <= set(found)
@@ -84,13 +87,15 @@ def test_every_job_installs_the_project_with_its_dev_extras() -> None:
 
 def test_the_python_versions_start_at_the_one_the_project_needs_and_the_checks_use_it() -> None:
     floor = project_floor()
-    assert python_versions("test")[0] == floor
-    assert python_versions("lint") == [floor] and python_versions("system") == [floor]
+    for job in ("unit", "api"):
+        assert python_versions(job)[0] == floor and len(python_versions(job)) == 2, job
+    for job in ("lint", "protocol", "system"):
+        assert python_versions(job) == [floor], job
     assert floor in (ROOT / "pyproject.toml").read_text()  # target-version and mypy agree below
     assert f"py{floor.replace('.', '')}" in (ROOT / "pyproject.toml").read_text()
 
 
-@pytest.mark.parametrize("job", ["test", "system"])
+@pytest.mark.parametrize("job", ["api", "protocol", "system", "web-real"])
 def test_the_database_is_the_one_of_docker_compose_and_the_url_points_at_it(job: str) -> None:
     compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
     service = jobs()[job]["services"]["postgres"]
@@ -108,14 +113,61 @@ def test_the_system_tests_run_only_at_night_or_when_asked_and_no_other_job_start
     assert "schedule" in condition and "workflow_dispatch" in condition
     assert "push" not in condition and "pull_request" not in condition
     assert jobs()["system"]["env"]["PULSEGUARD_SYSTEM_TESTS"] == "1"
-    assert commands("system")[-2] == "pytest tests/system -q"
+    assert commands("system")[-2].startswith("pytest tests/system -q")
     assert commands("system")[-1] == "robot -A acceptance/robot.args acceptance/suites"
-    assert jobs()["web-real"]["if"] == condition  # the slow browser run goes with the night job
+    night = jobs()["web-real"]["if"]  # the slow browser run goes with the night job
+    assert "schedule" in night and "workflow_dispatch" in night
+    assert "push" not in night and "pull_request" not in night
     assert commands("web-real")[-1] == "npm run test:e2e:real"
     assert "e2e:real" not in " ".join(commands("web"))  # a push does not wait for it
     assert commands("web")[-1] == "npm run test:e2e:mocked"
-    assert "PULSEGUARD_SYSTEM_TESTS" not in jobs()["test"]["env"]
-    assert commands("test")[-1] == "pytest -q"  # everything, not a chosen part of it
+    for job in ("unit", "api", "protocol"):
+        assert "PULSEGUARD_SYSTEM_TESTS" not in jobs()[job].get("env", {}), job
+        assert "robot" not in " ".join(commands(job)), job
+
+
+def needs(job: str) -> list[str]:
+    found = jobs()[job].get("needs", [])
+    return [found] if isinstance(found, str) else list(found)
+
+
+def test_the_stages_wait_for_each_other_cheapest_first_and_a_red_stage_stops_the_rest() -> None:
+    assert needs("lint") == []
+    assert needs("unit") == ["lint"] and needs("web") == ["lint"]
+    assert needs("api") == ["unit"]
+    assert needs("protocol") == ["api"]
+    assert needs("system") == ["protocol"]
+    assert sorted(needs("web-real")) == ["system", "web"]
+    # a red system stage must not hide the browser run, but a red mocked browser suite must
+    condition = jobs()["web-real"]["if"]
+    assert "!cancelled()" in condition and "needs.web.result == 'success'" in condition
+    assert "needs.system" not in condition
+
+
+def stage_selection(job: str) -> list[str]:
+    command = next(c for c in commands(job) if c.startswith("pytest"))
+    return [a for a in shlex.split(command)[1:] if a != "-q"]  # one -q lists the tests, two do not
+
+
+def collected(arguments: list[str]) -> set[str]:
+    done = subprocess.run(  # noqa: S603
+        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
+         "--junitxml=", *[a for a in arguments if not a.startswith("--junitxml")]],
+        capture_output=True, text=True, cwd=ROOT, check=False,
+    )  # fmt: skip
+    return {line for line in done.stdout.splitlines() if "::" in line}
+
+
+def test_the_three_test_stages_and_the_system_stage_run_every_test_exactly_once() -> None:
+    """A test that belongs to no stage would never run in CI; one in two would run twice. The
+    stages are chosen by marker and path, so this collects each of them and compares with all."""
+    everything = collected([])
+    unit, api, protocol = (collected(stage_selection(job)) for job in ("unit", "api", "protocol"))
+    system = collected(["tests/system"])
+    assert unit and api and protocol and system
+    assert not (unit & api) and not (unit & protocol) and not (api & protocol)
+    assert not (system & (unit | api | protocol))
+    assert unit | api | protocol | system == everything
 
 
 def test_every_action_is_pinned_to_a_version() -> None:
@@ -140,29 +192,40 @@ def test_a_new_push_to_the_same_branch_cancels_the_run_before_it() -> None:
     assert "github.ref" in workflow()["concurrency"]["group"]
 
 
-@pytest.mark.parametrize("job", ["test", "system"])
+@pytest.mark.parametrize("job", ["unit", "api", "protocol", "system"])
 def test_a_job_that_runs_tests_keeps_the_junit_report_even_when_a_test_fails(job: str) -> None:
-    """pytest writes `reports/junit.xml` (pyproject.toml); the job uploads it after the tests,
-    also after a failure, because a report of a red run is the one somebody opens."""
+    """Each stage writes its own report (`--junitxml=reports/junit-<stage>.xml`, which wins over the
+    default of pyproject.toml) and uploads it after the tests, also after a failure, because a
+    report of a red run is the one somebody opens."""
     options = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"][
         "pytest"
     ]["ini_options"]
     assert "--junitxml=reports/junit.xml" in options["addopts"]
     # xunit2 drops the properties (and warns on every test); xunit1 keeps them
     assert options["junit_family"] == "xunit1"
+    path = f"reports/junit-{job}.xml"
+    pytest_steps = [c for c in commands(job) if c.startswith("pytest")]
+    assert pytest_steps and all(f"--junitxml={path}" in c for c in pytest_steps)
     uploads = [
         s
         for s in jobs()[job]["steps"]
-        if s.get("uses", "").startswith("actions/upload-")
-        and s["with"]["path"] == "reports/junit.xml"
+        if s.get("uses", "").startswith("actions/upload-") and s["with"]["path"] == path
     ]
     assert len(uploads) == 1
     upload = uploads[0]
     assert upload["if"] == "always()"
-    assert upload["with"]["path"] == "reports/junit.xml"
     assert upload["with"]["if-no-files-found"] == "error"
+    assert upload["with"]["name"].startswith(f"junit-{job}")  # a matrix adds its version
     steps = jobs()[job]["steps"]
     assert steps.index(upload) > max(i for i, s in enumerate(steps) if "pytest" in s.get("run", ""))
+
+
+def test_the_report_names_of_the_matrix_jobs_differ_so_that_no_upload_overwrites_another() -> None:
+    for job in ("unit", "api"):
+        (upload,) = [
+            s for s in jobs()[job]["steps"] if s.get("uses", "").startswith("actions/upload-")
+        ]
+        assert "${{ matrix.python }}" in upload["with"]["name"], job
 
 
 def test_the_acceptance_suites_run_in_the_system_job_with_ci_settings_and_keep_the_report() -> None:
@@ -173,7 +236,6 @@ def test_the_acceptance_suites_run_in_the_system_job_with_ci_settings_and_keep_t
     assert upload["uses"].startswith("actions/upload-artifact@")
     assert upload["if"] == "always()" and upload["with"]["path"] == "reports/robot"
     assert upload["with"]["if-no-files-found"] == "error"
-    assert "robot" not in " ".join(commands("test"))  # a push does not wait for them
 
 
 def test_the_system_job_installs_a_pinned_toxiproxy_and_checks_its_hash_before_using_it() -> None:
@@ -193,4 +255,5 @@ def test_the_system_job_installs_a_pinned_toxiproxy_and_checks_its_hash_before_u
     assert steps.index(install) < max(
         i for i, s in enumerate(steps) if "pytest" in s.get("run", "")
     )
-    assert "toxiproxy" not in " ".join(commands("test")).lower()  # a push does not need it
+    for job in ("unit", "api", "protocol"):
+        assert "toxiproxy" not in " ".join(commands(job)).lower()  # a push does not need it
