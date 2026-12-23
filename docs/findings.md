@@ -367,6 +367,8 @@ No numbered finding: the tests were written first and failed for the right reaso
 
 ## F-24: far above its capacity the backend slows for everyone instead of refusing some
 
+- **Fixed 2026-12-23 (lesson 37/04), decided by Claude on Tuong's instruction to follow best practice: ADR-006.** A middleware refuses work over three limits in flight (ingest 30, reads 6, writes 4, adding up to the 40 threads of the pool) with 503 `OVERLOADED` and a random `Retry-After` of 1 to 3 s; `/health` is never refused. 160 views: the views' p95 35 000 ms became 480 ms, the monitors were no longer queued behind them. Results: `docs/perf-results/limits_load_shedding.md`. Tests: `tests/api/test_load_shed.py` (8; removing the check, the ingest class, the release or the health exemption each fails). Limits to re-measure on the real box.
+
 - Found: 2026-12-18, d284, lesson 32/01, in the series of open views (`docs/perf-results/limits_viewers_after_auth_release.md`).
 - Steps: 50 patients, no monitors, 160 and then 240 open views (each polling every 2 s).
 - Result: 80 views are served (p50 1.8 s, p95 2.5 s, 19 answers a second, no failure). With 160 the answers take 5.5 s at the median and 35 s at the 95th percentile (client limit), 20 failed; with 240, 35 s at the median. 160 views ask for 80 answers a second, and the box answers about 20 to 25, so the queue only grows. Requests of the other kind (a monitor's POST) wait in the same queue.

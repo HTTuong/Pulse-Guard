@@ -50,7 +50,8 @@ def delay_after(failures: int, free: int) -> timedelta:
     over = failures - free
     if over <= 0:
         return timedelta(0)
-    return min(FIRST_DELAY * 2 ** min(over - 1, 20), MAX_DELAY)
+    factor: int = 2 ** min(over - 1, 20)
+    return min(FIRST_DELAY * factor, MAX_DELAY)
 
 
 def refuse_if_delayed(db: Session, attempt: list[tuple[str, int]], now: datetime) -> None:

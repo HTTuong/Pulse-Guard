@@ -483,6 +483,7 @@ paths:
         - { name: unit_id, in: query, schema: { type: string, format: uuid } }
       responses:
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "503": { $ref: "#/components/responses/Overloaded" }
         "200":
           description: Overview at server_time
           content:
@@ -683,6 +684,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "413": { $ref: "#/components/responses/TooLarge" }
+        "503": { $ref: "#/components/responses/Overloaded" }
 components:
   securitySchemes:
     userToken:
@@ -721,6 +723,14 @@ components:
         Too many failed logins for this email or this address (code TOO_MANY_ATTEMPTS). The
         delay grows with each failure up to 60 s; the right password is refused too until it has
         passed. Retry-After says how many seconds to wait.
+      headers:
+        Retry-After: { schema: { type: integer, minimum: 1 } }
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    Overloaded:
+      description: >-
+        More requests of this class in flight than the backend serves (code OVERLOADED). Answered at
+        once, nothing is queued. Retry-After is 1 to 3 seconds, random, so refused clients do not
+        return together. /health is never refused.
       headers:
         Retry-After: { schema: { type: integer, minimum: 1 } }
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }

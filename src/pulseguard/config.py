@@ -15,3 +15,9 @@ class Settings(BaseSettings):
     # Seconds between two rounds of the watchdog that raises technical alarms (REQ-ALM-05,
     # d254). 0 turns it off; tests that drive the clock call alarms.watchdog.sweep themselves.
     watchdog_seconds: float = 1.0
+
+    # Requests in flight per class before the backend answers 503 OVERLOADED (F-24, ADR-006).
+    # They add up to the 40 request threads of db.py. 0 turns a class's limit off.
+    max_in_flight_ingest: int = 30
+    max_in_flight_reads: int = 6
+    max_in_flight_writes: int = 4

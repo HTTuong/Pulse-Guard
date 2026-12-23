@@ -45,6 +45,7 @@ Errors use Problem Details (RFC 9457), content type `application/problem+json`. 
 | 429 | Too many failed logins for this email or this address. `Retry-After` says how many seconds (1, 2, 4 ... at most 60); the right password is refused too until then (F-30) | `TOO_MANY_ATTEMPTS` |
 | 500 | A bug; the body never contains a stack trace or SQL | `INTERNAL` |
 | 503 | The database cannot be reached; the same request will work when it is back. `Retry-After` says how many seconds to wait (5). The body never contains a driver message, SQL or an address (F-18) | `DATABASE_UNAVAILABLE` |
+| 503 | The backend has more requests in flight than it can serve in this class (ingest, reads, writes; `api/load_shed.py`). It answers at once and does not queue. `Retry-After` is 1 to 3 s, chosen at random. `/health` is never refused (F-24) | `OVERLOADED` |
 
 - A constraint violation from the database is mapped to its 409 code, never shown as 500; the constraint names in `database.md` are what the mapping uses.
 - The order of checks is fixed: authentication (401), then input (400), then existence (404), then permission (403), then state (409). The same request gets the same status every time, so tests can rely on it.

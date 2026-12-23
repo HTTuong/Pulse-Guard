@@ -29,7 +29,7 @@ SERIES: list[tuple[str, int, int]] = [
     # name, monitors, viewers
     *[(f"ingest{n}", n, 0) for n in (10, 20, 30, 40, 50)],
     *[(f"viewers{v}", 0, v) for v in (1, 5, 10, 20, 40, 80, 160, 240)],
-    *[(f"ward50_v{v}", 50, v) for v in (5, 20)],
+    *[(f"ward50_v{v}", 50, v) for v in (5, 20, 160)],
 ]
 
 

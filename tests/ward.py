@@ -144,7 +144,13 @@ class Ward:
 
 
 @pytest.fixture
-def ward(migrated_database_url: str, fake_clock: FakeClock) -> Iterator[Ward]:
+def ward(
+    migrated_database_url: str, fake_clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Ward]:
+    # The tests that race requests on purpose (ten at once) check the rules, not the load
+    # limits of api/load_shed.py, which have their own tests.
+    for name in ("INGEST", "READS", "WRITES"):
+        monkeypatch.setenv(f"PULSEGUARD_MAX_IN_FLIGHT_{name}", "0")
     engine = make_engine(migrated_database_url, 2)
     with engine.begin() as connection:
         connection.execute(text(SEED))

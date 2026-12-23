@@ -141,4 +141,4 @@ Where the budget is not met, the cause is one box doing everything at once. The 
 
 ### Decision for the user (F-24)
 
-Shed load or not. Options: (a) leave it, because 50 views is the stated limit; (b) a limit on concurrent requests that answers 503 + `Retry-After`; (c) a second worker (one test with 2 workers reached 43 batches/s before the pool fix, not repeated after it). Nothing was changed.
+Shed load or not. Options: (a) leave it, because 50 views is the stated limit; (b) a limit on concurrent requests that answers 503 + `Retry-After`; (c) a second worker (one test with 2 workers reached 43 batches/s before the pool fix, not repeated after it). **Done in lesson 37/04: (b) with a class of its own for ingest, ADR-006.**
