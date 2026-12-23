@@ -1,6 +1,7 @@
 """The sensor's outbox (P-15 to P-17, P-20) and backoff (P-19), as plain functions."""
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 
@@ -15,8 +16,8 @@ def reading(seq: int) -> Reading:
     return Reading(seq, "PR", 72, "beats/min", T0 + timedelta(seconds=seq))
 
 
-def filled(count: int, **kwargs: int | float) -> Outbox:
-    box = Outbox(**kwargs)  # type: ignore[arg-type]
+def filled(count: int, **kwargs: Any) -> Outbox:
+    box = Outbox(**kwargs)
     for seq in range(1, count + 1):
         box.add(reading(seq))
     return box
@@ -65,8 +66,8 @@ def test_an_overdue_reading_is_sent_again_with_the_same_seq_and_content() -> Non
     (first,) = box.due(0)
     (again,) = box.due(3.0)
     assert again == first and box.resent == 1
-    assert box.due(5.9) == []  # the wait starts again from the new send
-    assert len(box.due(6.0)) == 1 and box.resent == 2
+    assert box.due(3.0 + 5.3) == []  # the wait starts again from the new send, and is longer
+    assert len(box.due(3.0 + 6.7)) == 1 and box.resent == 2
 
 
 @pytest.mark.rule("P-16", "REQ-CON-02", "REQ-CON-03", "R-REC-01")
@@ -98,6 +99,46 @@ def test_an_answer_for_a_reading_not_held_is_ignored() -> None:
     assert not box.answered(99)
     assert box.answered(1) and not box.answered(1)  # a repeated ACK
     assert box.seqs() == [2]
+
+
+def waits_of_one_reading(box: Outbox, tries: int) -> list[float]:
+    """The time between the sends of one reading that is never answered."""
+    now, waits = 0.0, []
+    box.due(now)
+    for _ in range(tries):
+        deadline = box.next_deadline()
+        assert deadline is not None
+        waits.append(deadline - now)
+        now = deadline
+        assert len(box.due(now)) == 1
+    return waits
+
+
+@pytest.mark.rule("P-16", "REQ-CON-02", "REQ-CON-03", "R-REC-01", "R-REC-02")
+def test_the_wait_for_an_answer_doubles_with_each_try_up_to_four_times_the_first() -> None:
+    """F-31: a copy of a reading that is only late does not help it and costs the link."""
+    waits = waits_of_one_reading(filled(1), 6)
+    assert waits[0] == 3.0  # the first wait is exactly P-16's 3 s
+    for wait, nominal in zip(waits[1:], (6, 12, 12, 12, 12), strict=True):
+        assert nominal * 0.9 <= wait <= nominal * 1.1
+
+
+@pytest.mark.rule("P-16", "R-REC-02", "R-TEST-01")
+def test_the_jitter_follows_the_seed_and_differs_between_sensors() -> None:
+    a = waits_of_one_reading(filled(1, seed="1:SN-PO-0001"), 4)
+    again = waits_of_one_reading(filled(1, seed="1:SN-PO-0001"), 4)
+    other = waits_of_one_reading(filled(1, seed="1:SN-RR-0001"), 4)
+    assert a == again and a != other  # so a ward of sensors does not resend in the same second
+
+
+@pytest.mark.rule("P-16", "P-20", "REQ-CON-03")
+def test_a_new_connection_starts_the_waits_again_at_the_first() -> None:
+    box = filled(1)
+    box.due(0)
+    box.due(3.0)  # second try: the next wait is about 6 s
+    box.connection_lost()
+    box.due(10.0)  # sent again at once on the new connection
+    assert box.next_deadline() == 13.0  # 3 s, not 6 or 12
 
 
 @pytest.mark.rule("P-16", "REQ-CON-02", "REQ-CON-03", "R-REC-01")

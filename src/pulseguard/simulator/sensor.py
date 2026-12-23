@@ -61,7 +61,9 @@ class SensorClient:
         self.host, self.port, self.sim, self.clock = host, port, sim, clock
         self.seq_store = seq_store  # without one, a restart reuses seq (F-10)
         self.config = config or SensorConfig()
-        self.outbox = Outbox(self.config.window, self.config.ack_s, self.config.limit)
+        self.outbox = Outbox(
+            self.config.window, self.config.ack_s, self.config.limit, seed=f"{seed}:{sim.device}"
+        )
         self.backoff = Backoff(seed, sim.device, scale=self.config.backoff_scale)
         self._ticks = ticks  # how many measuring moments to run; None: for ever
         self._sleep = sleep

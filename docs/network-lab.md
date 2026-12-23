@@ -138,6 +138,16 @@ per sensor** (both directions, payload only, headers not counted), 104 kbit/s fo
   520 kbit/s of payload; that number is an estimate, not a measurement.
 - This is finding **F-31** in `findings.md`.
 
+**After the change (lesson 37/05)**, with `python -m labs.netlab.slow_link --kbit 64`, the same run on the same box, the old rule (a fixed 3 s) against the new one (3 s, 6 s, 12 s, with jitter):
+
+| Rule | Readings stored | Resent by the sensors | Payload on the wire |
+|---|---|---|---|
+| fixed 3 s (P-16 before) | 585 of 600 | 3 119 | 302 790 B |
+| 3, 6, 12 s (P-16 now) | 594 of 600 | **2 045 (-34 %)** | 297 091 B (-2 %) |
+| 256 kbit/s, new rule | 600 of 600 | 0 | 194 379 B |
+
+Honest reading: the number of copies falls by a third, the bytes only by 2 %. Most of the payload is the readings themselves and the TCP's own retransmissions on a link that is simply too slow; what the longer waits remove are copies of readings that were only late. The cure for a link under the need (104 kbit/s for 20 sensors) is a faster link; the rule only stops the sensors from making it worse. (The first run of this table was 288 477 B for the old rule: the byte count varies by about 5 % from run to run.)
+
 `rate_limit` sets the MTU of `lo` to 1500 for the time of the limit and puts 65536 back: a token
 bucket drops every packet bigger than its burst, and loopback packets are up to 64 KB, so
 without it TCP stalls for good. (This hung the first version of the test.)

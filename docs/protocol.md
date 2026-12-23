@@ -128,7 +128,7 @@ Example: a MEASUREMENT of 184 bytes is sent as the length `00 00 00 b8` followed
 
 **P-15** A sensor keeps every MEASUREMENT until it gets ACK or ERROR for that `seq`. Both end the resend: ERROR means the reading is refused for good.
 
-**P-16** A reading with no answer within 3 s is sent again with the same `seq` and content. At most 50 readings may be waiting for an answer at once; the rest queue in `seq` order.
+**P-16** A reading with no answer within 3 s is sent again with the same `seq` and content, and each further try waits twice as long for its answer: 3 s, 6 s, 12 s, then 12 s for every next one, from the second wait on with 10 % of random jitter from a seeded generator (F-31, ADR-004). A new connection starts the waits again at 3 s (P-20). At most 50 readings may be waiting for an answer at once; the rest queue in `seq` order.
 
 **P-17** While not connected, the sensor keeps up to 1200 readings, 10 minutes of a pulse oximeter. When full, it drops the oldest and counts the drop; the gap shows on the monitor (P-14). The limit counts at all times, not only while disconnected: a monitor that sends heartbeats but never answers would otherwise make the queue grow without end.
 
@@ -138,7 +138,7 @@ Example: a MEASUREMENT of 184 bytes is sent as the length `00 00 00 b8` followed
 |---|---|---|
 | HELLO wait | 5 s after connect | Monitor closes (P-08) |
 | Incomplete frame | 5 s after its first byte | Receiver closes (P-03) |
-| ACK wait | 3 s per MEASUREMENT | Sensor resends (P-16) |
+| ACK wait | 3 s, then 6 s, then 12 s per MEASUREMENT | Sensor resends (P-16) |
 | Heartbeat interval | 5 s | Each side sends HEARTBEAT (P-13) |
 | Silent connection | 15 s without any frame | Either side closes and the sensor reconnects |
 | No reading | 15 s without a MEASUREMENT from a paired sensor | Monitor reports SENSOR_LOST to the backend; a HEARTBEAT does not reset this timer (REQ-ALM-05) |

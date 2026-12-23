@@ -423,6 +423,8 @@ No numbered finding: the tests were written first and failed for the right reaso
 
 ## F-31: when the link is too slow, the sensors resend and make it slower
 
+- **Fixed 2026-12-23 (lesson 37/05), decided by Claude on Tuong's instruction to follow best practice.** P-16 now doubles the wait for each try of the same reading: 3 s, 6 s, 12 s, then 12 s, with 10 % of seeded jitter from the second wait on (the first stays exactly 3 s); a new connection starts again at 3 s (P-20). This is exponential backoff with jitter, as P-19 already does for reconnecting; the other options were not taken because "only the oldest" leaves the newer readings without a resend if the oldest is the one that is lost. Tests: `tests/sensor/test_outbox_backoff.py`, `tests/protocol/test_sensor_rules.py`. Measured: see `docs/network-lab.md` section 2.4, "after the change".
+
 - Found: 2026-12-19, d286, lesson 34/01, by holding the loopback to 64 kbit/s with 20 sensors (they need 104 kbit/s).
 - Result: the answer to a reading took 1.7 s at p95 and 7.2 s at most, so the 3 s resend of P-16 fired: the sensors sent 3 094 readings again and 48 % more bytes crossed the link for the same readings. With 256 kbit/s nobody resent (0). A resend of a reading that was only late does not help it, and costs the link that made it late. Each sensor resends up to 50 readings every 3 s (P-15, P-16).
 - Severity: Low to Medium. No reading was lost and the monitor stores a repeated `seq` once. A real ward link is much faster than the 64 kbit/s used here, so this matters for a weak link (a shared wifi, a congested ward).

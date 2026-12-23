@@ -37,7 +37,7 @@ def without_send_time(frame: dict[str, Any]) -> dict[str, Any]:
 
 
 @pytest.mark.rule("P-16", *REC)
-def test_a_reading_with_no_answer_is_sent_again_every_3_s_with_the_same_seq_and_content() -> None:
+def test_a_reading_with_no_answer_is_sent_again_after_longer_and_longer_waits() -> None:
     async def test() -> None:
         monitor = ScriptedMonitor()  # pairs it, keeps the connection alive, answers nothing
         port = await monitor.start()
@@ -47,8 +47,16 @@ def test_a_reading_with_no_answer_is_sent_again_every_3_s_with_the_same_seq_and_
             times = monitor.times_of(1)
             gaps = [b - a for a, b in zip(times, times[1:], strict=False)]
             wait = SENSOR.ack_s
-            # Not before the wait is over, and not much after: the wait starts again at each send.
-            assert all(wait - 0.01 <= gap <= wait + 0.35 for gap in gaps), gaps
+            # The first wait is the 3 s of P-16; each next one doubles (F-31), up to 4 times, with
+            # a jitter of 10 %. Not before the wait is over, and not much after.
+            for gap, factor in zip(gaps, (1, 2, 4), strict=False):
+                low, high = (wait - 0.01, wait + 0.35) if factor == 1 else (0.89, 1.11)
+                low, high = (
+                    (low, high)
+                    if factor == 1
+                    else (low * wait * factor, high * wait * factor + 0.35)
+                )
+                assert low <= gap <= high, gaps
             sends = [s.frame for s in monitor.measurements() if s.frame["seq"] == 1]
             assert len({str(without_send_time(f)) for f in sends}) == 1  # same content every time
         finally:
