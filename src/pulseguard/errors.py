@@ -42,6 +42,7 @@ class ApiError(Exception):
         title: str,
         detail: str | None = None,
         errors: list[dict[str, str]] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(title)
         self.status = status
@@ -49,6 +50,7 @@ class ApiError(Exception):
         self.title = title
         self.detail = detail
         self.errors = errors
+        self.headers = headers
 
 
 def not_found(what: str) -> ApiError:
@@ -83,7 +85,7 @@ def field_name(location: tuple[Any, ...]) -> str:
 def install(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     def handle_api_error(_: Request, error: ApiError) -> JSONResponse:
-        return problem(error)
+        return problem(error, error.headers)
 
     @app.exception_handler(RequestValidationError)
     def handle_validation(_: Request, error: RequestValidationError) -> JSONResponse:

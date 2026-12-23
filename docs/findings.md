@@ -412,6 +412,8 @@ No numbered finding: the tests were written first and failed for the right reaso
 
 ## F-30: there is no limit on failed logins
 
+- **Fixed 2026-12-23 (lesson 37/03), option (b), decided by Claude on Tuong's instruction to follow best practice.** `access/throttle.py`: after 5 failures of one email (30 of one address) every try waits 1, 2, 4 ... at most 60 s, answered 429 `TOO_MANY_ATTEMPTS` with `Retry-After`, the right password included, and before any password is hashed. Unknown emails count the same, so the answer never says which emails exist. A success clears the email's count; 15 minutes without a failure forgets it. The counts are in PostgreSQL (migration 0009), so several backend processes count together. Not a lock, on purpose: a stranger can make a nurse wait one minute, not keep her out. Not done: a per-address limit behind a reverse proxy needs the real address (uvicorn `--proxy-headers` with a trusted list); a second factor and breached-password checks are for a real deployment. Tests: `tests/access/test_login_throttle.py` (11, 4 mutations each fail one or more).
+
 - Found: 2026-12-18, d285, lesson 33/01, by reading the login service for what protects it.
 - Result: a script can try passwords at the speed of bcrypt (about 80 ms a try on the test box, and a wrong password costs the same as a right one on purpose) with no delay, lock or alert.
 - Severity: Medium for a real deployment; for this practice system the passwords of the seeded users are synthetic.

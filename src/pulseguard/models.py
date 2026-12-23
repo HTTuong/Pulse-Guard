@@ -132,6 +132,16 @@ class WatchdogState(Base):
     grace_until: Mapped[datetime | None] = mapped_column(Timestamp)
 
 
+class LoginThrottle(Base):
+    """Failed logins of one email or one address (migration 0009, F-30)."""
+
+    __tablename__ = "login_throttle"
+    key: Mapped[str] = mapped_column(primary_key=True)
+    failures: Mapped[int]
+    last_failure_at: Mapped[datetime] = mapped_column(Timestamp)
+    blocked_until: Mapped[datetime | None] = mapped_column(Timestamp)
+
+
 class DeviceStatusEvent(Base):
     __tablename__ = "device_status_event"
     monitor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("device.id"), primary_key=True)

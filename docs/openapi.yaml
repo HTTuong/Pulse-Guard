@@ -65,6 +65,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "413": { $ref: "#/components/responses/TooLarge" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
   /auth/me:
     get:
       tags: [auth]
@@ -714,6 +715,14 @@ components:
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Conflict:
       description: The current state does not allow this; see code
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    TooManyAttempts:
+      description: >-
+        Too many failed logins for this email or this address (code TOO_MANY_ATTEMPTS). The
+        delay grows with each failure up to 60 s; the right password is refused too until it has
+        passed. Retry-After says how many seconds to wait.
+      headers:
+        Retry-After: { schema: { type: integer, minimum: 1 } }
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     TooLarge:
       description: Request body over 1 MB, or an ingest batch over 1000 readings

@@ -28,13 +28,13 @@ The sweep sends 480 requests with awkward values (`null`, empty, 5000 characters
 | F-27 | 100 000 `unit_codes`: 503 | fixed (limit 100) |
 | F-28 | the same unit twice in `unit_codes`: 500 | fixed |
 | F-29 | `GET /devices` shows session ids of other wards; 403 vs 404 shows that an id exists | accepted, see below |
-| F-30 | no limit on failed logins | open, for the user |
+| F-30 | no limit on failed logins | fixed (37/03): growing delay per email and address, 429 |
 
 Details and steps are in `docs/findings.md`. The IDOR and token tests found nothing: every route answered as it should. That is a result, and the tests stay because the matrix before them had two routes missing (`/sessions/{id}/measurements` and `/sessions/{id}/alarms`), which are the ones that return vital signs.
 
 ## Decisions for the user
 
-1. **Failed logins (F-30).** Options: (a) leave it, since the users are synthetic; (b) a growing delay per email and per address, which does not lock anyone out; (c) a lock after N tries, which an attacker can use to lock a nurse out in the middle of a shift. Recommendation: (b).
+1. **Failed logins (F-30).** Options: (a) leave it, since the users are synthetic; (b) a growing delay per email and per address, which does not lock anyone out; (c) a lock after N tries, which an attacker can use to lock a nurse out in the middle of a shift. Recommendation: (b). **Done in lesson 37/03: (b).**
 2. **Existence of ids (F-29).** Accepted now. If the rule becomes "another ward's id looks the same as no id", the unit check moves before the 404 and the device list hides `session_id` of other wards; the tests that pin today's 403/404 would then change on purpose.
 
 ## What was not tested

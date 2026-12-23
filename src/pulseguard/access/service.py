@@ -7,7 +7,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from pulseguard.access import tokens
+from pulseguard.access import throttle, tokens
 from pulseguard.access.actor import Actor, Role
 from pulseguard.access.passwords import DUMMY_HASH, hash_password, verify_password
 from pulseguard.access.schemas import (
@@ -26,14 +26,25 @@ from pulseguard.sessions.service import conflict_from
 
 
 def login(
-    db: Session, secret: str, clock: Clock, hours: int, email: str, password: str
+    db: Session,
+    secret: str,
+    clock: Clock,
+    hours: int,
+    email: str,
+    password: str,
+    address: str = "unknown",
 ) -> TokenOut:
     """The same 401 for an unknown email, a wrong password and a deactivated user, and the same
-    work for each, so neither the answer nor its timing tells which emails exist."""
+    work for each, so neither the answer nor its timing tells which emails exist. Failures are
+    counted and slow the guesser down (throttle.py, F-30)."""
+    attempt = throttle.keys(email, address)
+    throttle.refuse_if_delayed(db, attempt, clock.now())
     user = db.scalars(select(AppUser).where(AppUser.email == email.strip().lower())).first()
     password_ok = verify_password(password, user.password_hash if user else DUMMY_HASH)
     if user is None or not password_ok or not user.active:
+        throttle.record_failure(db, attempt, clock.now())
         raise ApiError(401, "UNAUTHENTICATED", "Wrong email or password")
+    throttle.record_success(db, attempt[0][0])
     token, expires = tokens.issue(
         secret, user.id, user.token_version, clock.now(), timedelta(hours=hours)
     )

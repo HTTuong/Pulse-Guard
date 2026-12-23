@@ -26,7 +26,13 @@ ActorDep = Annotated[Actor, Depends(current_actor)]
 def login(request: Request, db: DbDep, clock: ClockDep, body: LoginInput) -> TokenOut:
     settings = request.app.state.settings
     return service.login(
-        db, settings.jwt_secret, clock, settings.token_hours, body.email, body.password
+        db,
+        settings.jwt_secret,
+        clock,
+        settings.token_hours,
+        body.email,
+        body.password,
+        request.client.host if request.client else "unknown",
     )
 
 
