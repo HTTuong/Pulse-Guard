@@ -21,7 +21,7 @@ pytestmark = pytest.mark.meta
 PENDING = {
     "REQ-ALM-06": "not built: changing a session's limits (docs/api.md, 'Not built yet')",
     "REQ-ALM-07": "not built: escalation after 120 s (docs/api.md, 'Not built yet')",
-    "REQ-VIEW-04": "the client's part: the central view that says it cannot reach the backend",
+    "REQ-VIEW-04": "no pytest test: the web tests have it (vitest, Playwright), see tests/rtm.py",
     "REQ-NFR-01": "not measured: alarm within 5 s plus debounce at 50 sessions (needs a load run)",
     "REQ-NFR-02": "not measured: 50 sessions for 1 hour without loss (needs a load run)",
 }

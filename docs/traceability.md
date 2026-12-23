@@ -45,14 +45,87 @@ report says which requirement a red test is about:
 |---|---|
 | REQ-ALM-06 | Not built: changing a session's limits |
 | REQ-ALM-07 | Not built: escalation after 120 s |
-| REQ-VIEW-04 | The client's part (the central view); there is no client |
+| REQ-VIEW-04 | No pytest test: the central view's 10 s rule is checked by the web tests (vitest and Playwright), see the matrix below |
 | REQ-NFR-01 | Not measured: alarm within 5 s plus debounce at 50 sessions |
 | REQ-NFR-02 | Not measured: 50 sessions for 1 hour without loss |
 
 The list is `PENDING` in `tests/test_traceability.py`. It may only shrink: a test fails when a
 requirement on it gets a test.
 
-## The table
+## The matrix: requirement by layer
+
+The table at the end of this page counts only pytest tests. A requirement can also be checked by a
+Robot acceptance test (`[Tags]  REQ-...`), by a vitest test or by a Playwright test of the central
+view (the id is in the title of the test or of the `describe` around it). `tests/rtm.py` reads all
+of them from the source and puts them in one matrix: how many tests of each layer name the
+requirement (a parametrized test counts once, and so does a Playwright test that a `for` loop writes several times). The layer of a pytest test is the CI stage that
+runs it (`system` for `tests/system`, `protocol` for the protocol folders, `api` for a test marked
+`db`, `unit` for the rest).
+
+Regenerate with `python -m tests.rtm --write` (or `python -m tests.rtm --csv rtm.csv` for a
+spreadsheet); a test fails when it is out of date, when a test names an id that is not in the PRD,
+and when a requirement has no test and no written reason.
+
+<!-- rtm:start -->
+| Requirement | | unit | api | protocol | system | Robot | vitest | browser | Layers |
+|---|---|---|---|---|---|---|---|---|---|
+| REQ-SES-01 | Must | · | 35 | · | · | 2 | · | · | 2 |
+| REQ-SES-02 | Must | · | 23 | · | · | 1 | · | · | 2 |
+| REQ-SES-03 | Must | · | 26 | · | 2 | 1 | · | · | 3 |
+| REQ-SES-04 | Must | · | 19 | · | 1 | · | · | · | 2 |
+| REQ-SES-05 | Should | · | 11 | · | · | 1 | · | · | 2 |
+| REQ-DEV-01 | Must | · | 8 | · | · | · | · | · | 1 |
+| REQ-DEV-02 | Must | · | 29 | · | · | 2 | · | · | 2 |
+| REQ-DEV-03 | Must | · | 20 | · | 1 | 4 | · | · | 3 |
+| REQ-DEV-04 | Must | · | 9 | · | · | · | · | · | 1 |
+| REQ-DEV-05 | Must | · | 19 | 104 | · | 3 | · | · | 3 |
+| REQ-MEA-01 | Must | 31 | 18 | 67 | · | · | · | · | 3 |
+| REQ-MEA-02 | Must | 31 | 27 | 43 | · | · | · | · | 3 |
+| REQ-MEA-03 | Must | · | 27 | 50 | 1 | 5 | · | · | 4 |
+| REQ-MEA-04 | Must | · | 37 | 43 | · | · | · | · | 2 |
+| REQ-MEA-05 | Must | 31 | 18 | 42 | · | · | · | · | 3 |
+| REQ-MEA-06 | Must | · | 8 | 13 | 1 | 4 | · | · | 4 |
+| REQ-ALM-01 | Must | 39 | 16 | · | 1 | 3 | · | · | 4 |
+| REQ-ALM-02 | Must | 39 | 25 | · | · | 4 | · | · | 3 |
+| REQ-ALM-03 | Must | 2 | 22 | · | 1 | 4 | · | 4 | 5 |
+| REQ-ALM-04 | Must | 52 | 16 | · | · | 3 | · | 4 | 4 |
+| REQ-ALM-05 | Must | 25 | 20 | 1 | 3 | 6 | · | · | 5 |
+| REQ-ALM-06 | Must | · | · | · | · | · | · | · | **none** |
+| REQ-ALM-07 | Should | · | · | · | · | · | · | · | **none** |
+| REQ-ALM-08 | Must | · | 26 | · | · | 3 | · | · | 2 |
+| REQ-CON-01 | Must | 5 | · | 120 | · | · | · | · | 2 |
+| REQ-CON-02 | Must | · | 18 | 61 | 1 | 8 | · | · | 4 |
+| REQ-CON-03 | Must | · | · | 72 | 3 | 11 | · | · | 3 |
+| REQ-CON-04 | Must | · | · | 13 | · | 4 | · | · | 2 |
+| REQ-CON-05 | Must | · | 50 | 39 | 1 | 3 | · | 1 | 5 |
+| REQ-ACC-01 | Must | 10 | 48 | · | · | 1 | · | · | 3 |
+| REQ-ACC-02 | Must | · | 60 | · | · | 2 | · | 8 | 3 |
+| REQ-ACC-03 | Must | · | 30 | · | · | 2 | · | · | 2 |
+| REQ-VIEW-01 | Must | · | 17 | · | 1 | 3 | · | 4 | 4 |
+| REQ-VIEW-02 | Must | · | 27 | · | 1 | · | 1 | 1 | 4 |
+| REQ-VIEW-04 | Must | · | · | · | · | · | 4 | 4 | 2 |
+| REQ-VIEW-03 | Should | · | 25 | · | · | · | 1 | 2 | 3 |
+| REQ-NFR-01 | Must | · | · | · | · | · | · | · | **none** |
+| REQ-NFR-02 | Must | · | · | · | · | · | · | · | **none** |
+| REQ-NFR-03 | Must | · | · | 39 | · | 20 | · | · | 2 |
+| REQ-NFR-04 | Must | · | 17 | · | · | · | · | · | 1 |
+| **Tests** | | 100 of 376 | 331 of 347 | 268 of 308 | 9 of 18 | 33 of 34 | 6 of 38 | 19 of 25 | |
+
+Requirements with no test in any layer:
+
+- REQ-ALM-06: not built: changing a session's limits (docs/api.md, 'Not built yet')
+- REQ-ALM-07: not built: escalation after 120 s (docs/api.md, 'Not built yet')
+- REQ-NFR-01: not measured: alarm within 5 s plus debounce at 50 sessions (needs a load run)
+- REQ-NFR-02: not measured: 50 sessions for 1 hour without loss (needs a load run)
+
+Requirements that one layer alone checks:
+
+- REQ-DEV-01: only api
+- REQ-DEV-04: only api
+- REQ-NFR-04: only api
+<!-- rtm:end -->
+
+## The table (pytest only)
 
 Regenerate with `python -m tests.traceability --write`; a test fails when it is out of date.
 

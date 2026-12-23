@@ -29,6 +29,9 @@ class TestMarks:
     where: str  # "tests/access/test_login.py::test_name"
     ids: set[str] = field(default_factory=set)
     meta: bool = False
+    db: bool = (
+        False  # marked `db` (needs PostgreSQL): the api stage, not the unit stage (tests/rtm.py)
+    )
 
 
 def requirements_in_prd() -> dict[str, tuple[str, str]]:
@@ -65,6 +68,16 @@ def _mark_of(node: ast.expr) -> tuple[list[str], bool]:
     return [], False
 
 
+def _has_db(expressions: list[ast.expr]) -> bool:
+    for expression in expressions:
+        parts = expression.elts if isinstance(expression, ast.List | ast.Tuple) else [expression]
+        for part in parts:
+            call = part.func if isinstance(part, ast.Call) else part
+            if isinstance(call, ast.Attribute) and call.attr == "db":
+                return True
+    return False
+
+
 def _marks_of(expressions: list[ast.expr]) -> tuple[set[str], bool]:
     ids: set[str] = set()
     meta = False
@@ -78,36 +91,48 @@ def _marks_of(expressions: list[ast.expr]) -> tuple[set[str], bool]:
     return ids, meta
 
 
-def _module_marks(tree: ast.Module) -> tuple[set[str], bool]:
-    values = [
+def _module_values(tree: ast.Module) -> list[ast.expr]:
+    return [
         node.value
         for node in tree.body
         if isinstance(node, ast.Assign)
         and any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in node.targets)
     ]
-    return _marks_of(values)
+
+
+def _module_marks(tree: ast.Module) -> tuple[set[str], bool]:
+    return _marks_of(_module_values(tree))
 
 
 def marks_in_source(source: str, name: str) -> list[TestMarks]:
     """The test functions of one file's text, with the marks that apply to each."""
     tree = ast.parse(source)
     file_ids, file_meta = _module_marks(tree)
-    scopes: list[tuple[list[ast.stmt], set[str], bool, str]] = [
-        (tree.body, file_ids, file_meta, name)
+    file_db = _has_db(_module_values(tree))
+    scopes: list[tuple[list[ast.stmt], set[str], bool, bool, str]] = [
+        (tree.body, file_ids, file_meta, file_db, name)
     ]
     for node in tree.body:
         if isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
             ids, meta = _marks_of(node.decorator_list)
-            scopes.append((node.body, file_ids | ids, file_meta or meta, f"{name}::{node.name}"))
+            db = file_db or _has_db(node.decorator_list)
+            scopes.append(
+                (node.body, file_ids | ids, file_meta or meta, db, f"{name}::{node.name}")
+            )
     found = []
-    for body, inherited, inherited_meta, prefix in scopes:
+    for body, inherited, inherited_meta, inherited_db, prefix in scopes:
         for node in body:
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith(
                 "test_"
             ):
                 ids, meta = _marks_of(node.decorator_list)
                 found.append(
-                    TestMarks(f"{prefix}::{node.name}", inherited | ids, inherited_meta or meta)
+                    TestMarks(
+                        f"{prefix}::{node.name}",
+                        inherited | ids,
+                        inherited_meta or meta,
+                        inherited_db or _has_db(node.decorator_list),
+                    )
                 )
     return found
 

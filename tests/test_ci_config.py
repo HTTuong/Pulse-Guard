@@ -319,6 +319,9 @@ def test_the_night_run_is_recorded_and_drawn_after_the_stages_even_when_one_is_r
     assert "qa dashboard" in record and "output.xml" in record and "junit-*.xml" in record
     assert quality["env"]["EVENT"] == "${{ github.event_name }}"  # never pasted into the script
     assert "${{" not in record  # values reach the script as environment variables
+    matrix = next(s for s in steps if "tests.rtm" in s.get("run", ""))["run"]
+    assert "GITHUB_STEP_SUMMARY" in matrix and "--csv reports/qa/rtm.csv" in matrix
     upload = steps[-1]
     assert upload["with"]["name"] == "quality-dashboard"
     assert "reports/qa/dashboard.html" in upload["with"]["path"]
+    assert "reports/qa/rtm.csv" in upload["with"]["path"]

@@ -340,11 +340,18 @@ jobs:
           fi
           python -m qa dashboard --out reports/qa/dashboard.html | tee -a "$GITHUB_STEP_SUMMARY"
           python -m qa flaky | tail -n 20 | tee -a "$GITHUB_STEP_SUMMARY" || true
+      # The requirement-by-layer matrix of this commit (tests/rtm.py), as a table in the summary and
+      # as a CSV for a spreadsheet.
+      - name: Requirement traceability matrix
+        run: |
+          python -m tests.rtm | tee -a "$GITHUB_STEP_SUMMARY"
+          python -m tests.rtm --csv reports/qa/rtm.csv
       - uses: actions/upload-artifact@v4
         with:
           name: quality-dashboard
           path: |
             reports/qa/dashboard.html
             reports/qa/history.jsonl
+            reports/qa/rtm.csv
           if-no-files-found: error
           retention-days: 30

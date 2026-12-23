@@ -122,6 +122,42 @@ and down for no reason. A push run still gets its classification in the step sum
 - The dashboard shows what the tools measure. With few runs, a flaky rate is a guess:
   one run draws no line, and "flaky" needs at least one change of result.
 
+## 5. Requirement traceability matrix (lesson 10/02)
+
+```
+python -m tests.rtm                # the matrix on the screen
+python -m tests.rtm --write        # into docs/traceability.md
+python -m tests.rtm --csv rtm.csv  # one row per requirement, for a spreadsheet
+```
+
+The matrix is **requirement by layer** and is generated from the places where a test names its
+requirement: `@pytest.mark.rule` (pytest, split into unit / api / protocol / system by the CI stage
+that runs it), `[Tags]` in the Robot suites, and the id in the title of a vitest or Playwright test
+or of the `describe` around it. Nothing is imported or run; the files are read as text. Details and
+the matrix itself: [`traceability.md`](traceability.md).
+
+What it shows that the old pytest-only table did not:
+
+- **REQ-VIEW-04** (the central view says after 10 s that it cannot reach the backend) looked like
+  "no test" in the pytest table. The web tests (vitest and Playwright) check it, so it is not
+  a gap. It was a reading error of the table, not of the product.
+- **The requirements with no test in any layer** are four, each with its reason: REQ-ALM-06 and
+  REQ-ALM-07 are not built, REQ-NFR-01 and REQ-NFR-02 need a load run that has not been done.
+- **Requirements that one layer alone checks**: REQ-DEV-01, REQ-DEV-04 and REQ-NFR-04, all in the
+  API layer. A change that breaks the API tests' blind spot has no second net.
+
+The tests of the matrix (`tests/test_rtm.py`) fail when: the document is out of date; a test names
+an id that is not in the PRD (a typo would otherwise make a requirement look covered by nothing, or
+by a test that checks something else); a requirement has no test and no written reason; the Robot
+reader disagrees with Robot's own parser on a test or a tag; or a layer does not hold exactly the
+tests of the CI stage that runs it.
+
+**Limits.** The counts are tests that *name* the requirement, not proof that they check it well
+(that is the job of the mutation checks of each lesson). A mark on a whole file counts every test
+of the file. A parametrized test, and a Playwright test that a `for` loop writes several times,
+count once. A requirement named only in a comment is not found. The CI job `quality` prints the
+matrix in the run summary and uploads `rtm.csv` with the dashboard.
+
 ## Tests of the tools
 
 `tests/qa/` (marked `meta`: they test the test tools, not a requirement). Every rule, the rule
