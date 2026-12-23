@@ -31,7 +31,7 @@ At least once, in three places, each with its own wait and its own limit.
 
 | Link | Sender keeps | Resends when | Wait between attempts | Limit |
 |---|---|---|---|---|
-| Sensor to monitor (A) | its outbox, in `seq` order | no answer within **3 s** (P-16), and after every reconnect, in order (P-20) | reconnect after 1, 2, 4, 8, 16, then 30 s, each plus or minus 10 % by a seeded jitter (P-19); reset to 1 s after a connection that got through its handshake | 50 readings waiting for an answer at once; **1200** readings kept, the oldest dropped beyond that (P-17) |
+| Sensor to monitor (A) | its outbox, in `seq` order | no answer within **3 s** (P-16), then 6 s and 12 s for the next tries of the same reading (F-31, lesson 37/05), and after every reconnect, in order (P-20) | reconnect after 1, 2, 4, 8, 16, then 30 s, each plus or minus 10 % by a seeded jitter (P-19); reset to 1 s after a connection that got through its handshake | 50 readings waiting for an answer at once; **1200** readings kept, the oldest dropped beyond that (P-17) |
 | Monitor to backend (B) | its disk buffer (SQLite) until the backend names the reading as stored, duplicate or refused | the request fails (timeout 10 s, connection lost) or the answer is 5xx; a 4xx is kept and logged as an error | the same backoff, reset after an answer | batches of 1000, oldest first; a 413 halves the batch; no count limit on the buffer |
 | Backend | nothing | never; it answers | none | `(device, seq)` is unique, and a repeat gets `DUPLICATE` (P-14) |
 

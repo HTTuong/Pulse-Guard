@@ -13,7 +13,7 @@ import pytest
 
 from pulseguard.monitor.backend import BATCH_LIMIT
 from pulseguard.simulator.backoff import JITTER, STEPS
-from pulseguard.simulator.outbox import Outbox
+from pulseguard.simulator.outbox import MAX_WAIT_FACTOR, Outbox
 from tests.system import toxiproxy
 
 pytestmark = pytest.mark.meta
@@ -90,7 +90,9 @@ def test_the_retry_numbers_in_the_adr_are_the_ones_in_the_code() -> None:
     assert "1, 2, 4, 8, 16, then 30 s" in ADR
     assert JITTER == 0.10 and "10 %" in ADR
     protocol = (DOCS / "protocol.md").read_text("utf-8")
-    assert "| ACK wait | 3 s per MEASUREMENT" in protocol and "**3 s** (P-16)" in ADR
+    assert "| ACK wait | 3 s, then 6 s, then 12 s per MEASUREMENT" in protocol
+    assert "**3 s** (P-16), then 6 s and 12 s" in ADR
+    assert MAX_WAIT_FACTOR == 4  # 3 s, 6 s, 12 s: the cap of the doubling (F-31)
     assert "At most 50 readings may be waiting" in protocol and "50 readings waiting" in ADR
 
 
