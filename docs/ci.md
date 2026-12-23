@@ -17,6 +17,7 @@ lint -> unit -> api -> protocol -> system (Robot) -> web-real
 | `protocol` | push, pull request, night, on request | `pytest -m "not system" tests/protocol tests/monitor tests/sensor tests/simulator`, Python 3.12, with PostgreSQL | `junit-protocol` |
 | `web` | push, pull request, night, on request | types, vitest and the mocked browser suite (no backend) | `playwright-mocked` on failure |
 | `system` | **night (03:41 UTC) and on request only** | `PULSEGUARD_SYSTEM_TESTS=1 pytest tests/system -q`, then the Robot acceptance suites (`robot -A acceptance/robot.args acceptance/suites`, `PULSEGUARD_ENV=ci`): the real backend, monitors and sensors as processes | `junit-system` and `robot-acceptance` (`output.xml`, `log.html`, `report.html`) |
+| `quality` | night and on request only, after the stages above even when one is red | records the reports of that run in the history and draws the dashboard (`python -m qa record`, `python -m qa dashboard`, [`quality-tools.md`](quality-tools.md)) | `quality-dashboard` (`dashboard.html`, `history.jsonl`, 30 days) |
 | `web-real` | night and on request only | the page, the backend, PostgreSQL and the simulator together in a real browser | `playwright-real` |
 
 Before lesson 36/02 there was one `test` job with `pytest -q`. The three stages together run the same tests (a test in `tests/test_ci_config.py` collects each stage and checks that every test is in exactly one of unit, api, protocol and system), but they report separately: a red `unit` says it is not the database, a red `protocol` says it is not the API.

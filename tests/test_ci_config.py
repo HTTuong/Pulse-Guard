@@ -63,7 +63,16 @@ def project_floor() -> str:
 
 
 def test_the_workflow_has_its_jobs_and_runs_on_push_pull_request_night_and_request() -> None:
-    assert set(jobs()) == {"lint", "unit", "api", "protocol", "web", "system", "web-real"}
+    assert set(jobs()) == {
+        "lint",
+        "unit",
+        "api",
+        "protocol",
+        "web",
+        "system",
+        "web-real",
+        "quality",
+    }
     found = triggers()
     assert found["push"]["branches"] == ["main"]
     assert {"pull_request", "schedule", "workflow_dispatch"} <= set(found)
@@ -81,6 +90,9 @@ def test_every_job_installs_the_project_with_its_dev_extras() -> None:
     for name in jobs():
         if name == "web":  # the page's own checks need Node, not Python (docs/ui-testing.md)
             assert "npm ci" in commands(name)
+            continue
+        if name == "quality":  # qa/ uses only the standard library (tests/qa), nothing to install
+            assert not any("pip install" in c for c in commands(name))
             continue
         assert 'pip install -e ".[dev]"' in commands(name), name
 
@@ -289,3 +301,24 @@ def test_a_failed_acceptance_test_is_run_again_only_when_robot_itself_failed() -
     assert "python -m qa judge reports/robot/output.xml reports/robot-rerun/rerun.xml" in re.sub(
         r"\\\n\s*", "", again["run"]
     )
+
+
+def test_the_night_run_is_recorded_and_drawn_after_the_stages_even_when_one_is_red() -> None:
+    quality = jobs()["quality"]
+    assert sorted(needs("quality")) == ["api", "protocol", "system", "unit"]
+    condition = quality["if"]
+    assert "!cancelled()" in condition  # a red night must reach the history
+    assert "schedule" in condition and "workflow_dispatch" in condition
+    assert "push" not in condition and "pull_request" not in condition  # only comparable runs
+    steps = quality["steps"]
+    cache = next(s for s in steps if s.get("uses", "").startswith("actions/cache@"))
+    assert cache["with"]["path"] == "reports/qa/history.jsonl"
+    assert cache["with"]["restore-keys"] == "qa-history-"  # the newest history comes back
+    assert cache["with"]["key"].startswith("qa-history-") and "run_id" in cache["with"]["key"]
+    record = next(s for s in steps if "qa record" in s.get("run", ""))["run"]
+    assert "qa dashboard" in record and "output.xml" in record and "junit-*.xml" in record
+    assert quality["env"]["EVENT"] == "${{ github.event_name }}"  # never pasted into the script
+    assert "${{" not in record  # values reach the script as environment variables
+    upload = steps[-1]
+    assert upload["with"]["name"] == "quality-dashboard"
+    assert "reports/qa/dashboard.html" in upload["with"]["path"]

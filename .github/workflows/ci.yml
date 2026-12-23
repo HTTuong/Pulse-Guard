@@ -300,3 +300,51 @@ jobs:
           path: web/test-results
           if-no-files-found: ignore
           retention-days: 14
+
+  quality:
+    name: Quality dashboard (night)
+    # Collects the reports of the stages that ran, adds them to the history as one run and draws the
+    # dashboard (qa/dashboard.py, docs/quality-tools.md). It runs after red stages too: a red night
+    # is exactly the run the history must not miss. Only the full night chain is recorded, so every
+    # point of the history is comparable with the others (a push run has no system or Robot tests).
+    needs: [unit, api, protocol, system]
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      RUN_ID: ${{ github.run_id }}
+      COMMIT: ${{ github.sha }}
+      EVENT: ${{ github.event_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        continue-on-error: true  # nothing to download when an early stage failed before any report
+        with:
+          path: artifacts
+      # The history is a rolling cache: the newest one is restored, a new one is saved under this
+      # run's id. A cache that is not used for 7 days is dropped by GitHub, so a quiet week starts a
+      # new history (docs/quality-tools.md, limits).
+      - uses: actions/cache@v4
+        with:
+          path: reports/qa/history.jsonl
+          key: qa-history-${{ github.run_id }}
+          restore-keys: qa-history-
+      - name: Record this run and draw the dashboard
+        run: |
+          mapfile -t files < <(find artifacts -name 'junit-*.xml' -o -name output.xml | sort)
+          if [ "${#files[@]}" -gt 0 ]; then
+            python -m qa record "${files[@]}" --run-id "$RUN_ID" --commit "$COMMIT" --event "$EVENT"
+          fi
+          python -m qa dashboard --out reports/qa/dashboard.html | tee -a "$GITHUB_STEP_SUMMARY"
+          python -m qa flaky | tail -n 20 | tee -a "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quality-dashboard
+          path: |
+            reports/qa/dashboard.html
+            reports/qa/history.jsonl
+          if-no-files-found: error
+          retention-days: 30

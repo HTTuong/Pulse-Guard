@@ -13,7 +13,7 @@ from collections import Counter, defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 
-from qa import flaky, history
+from qa import dashboard, flaky, history, summary
 from qa.classify import classify
 from qa.flaky import FLAKY, STABLE_FAIL
 from qa.rerun import rerun
@@ -83,7 +83,7 @@ def cmd_record(args: argparse.Namespace) -> int:
     run = history.Run(
         args.run_id,
         args.commit,
-        datetime.now(UTC).isoformat(),
+        args.at or datetime.now(UTC).isoformat(),
         args.event,
         tuple(read_all(args.files)),
     )
@@ -112,6 +112,20 @@ def cmd_flaky(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_dashboard(args: argparse.Namespace) -> int:
+    runs = history.load(args.history)
+    if args.files:  # reports that are not recorded (yet) show as one more run, "now"
+        now = datetime.now(UTC).isoformat()
+        runs.append(history.Run("now", "working-tree", now, "manual", tuple(read_all(args.files))))
+    data = summary.summarize(runs, window=args.window, threshold=args.threshold, last=args.last)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(
+        dashboard.render(data, f"made {datetime.now(UTC):%Y-%m-%d %H:%M} UTC"), "utf-8"
+    )
+    print(f"{args.out}: {len(data.rows)} run(s), {len(data.flaky)} flaky candidate(s)")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m qa")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -132,10 +146,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--run-id", default="local")
     p.add_argument("--commit", default="unknown")
     p.add_argument("--event", default="manual")
+    p.add_argument("--at", default="", help="ISO time of the run, default now (to import old runs)")
     p.add_argument("--history", type=Path, default=HISTORY)
     p = sub.add_parser("flaky")
     p.add_argument("--history", type=Path, default=HISTORY)
     p.add_argument("--last", type=int, default=10)
+    p.add_argument("--threshold", type=float, default=0.3)
+    p = sub.add_parser("dashboard")
+    p.add_argument("files", nargs="*", type=Path, help="reports to show as one more run, 'now'")
+    p.add_argument("--history", type=Path, default=HISTORY)
+    p.add_argument("--out", type=Path, default=Path("reports/qa/dashboard.html"))
+    p.add_argument("--last", type=int, default=30, help="how many runs to draw")
+    p.add_argument("--window", type=int, default=5, help="runs that count for the flaky rate")
     p.add_argument("--threshold", type=float, default=0.3)
     args = parser.parse_args(argv)
     return {
@@ -144,6 +166,7 @@ def main(argv: list[str] | None = None) -> int:
         "judge": cmd_judge,
         "record": cmd_record,
         "flaky": cmd_flaky,
+        "dashboard": cmd_dashboard,
     }[args.command](args)
 
 

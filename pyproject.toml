@@ -52,6 +52,7 @@ select = ["E", "F", "I", "B", "UP", "SIM", "S", "DTZ"]
 "tests/**" = ["S101", "S105", "S106", "S311"]  # fake secrets, passwords and seeded random data are the point of the tests
 "labs/netlab/**" = ["S603", "S607"]  # the lab runs ss, tc, iptables, tcpdump and socat on purpose; every argument is built here, none comes from outside
 "qa/classify.py" = ["E501"]  # one rule per line: the patterns are the content, a wrapped regex is not readable
+"qa/dashboard.py" = ["E501"]  # SVG and HTML strings are the content
 "perf/**" = ["S311"]  # a load test picks random sensors and seeds, nothing secret
 "src/pulseguard/simulator/**" = ["S311"]  # seeded random numbers are the point of a simulator, not a secret
 
