@@ -57,6 +57,9 @@ jobs:
       - run: pip install -e ".[dev]"
       # No database: every test that needs one is marked `db`. The protocol suites have their own stage.
       - run: pytest -q -m "not db and not system" --ignore=tests/protocol --ignore=tests/monitor --ignore=tests/sensor --ignore=tests/simulator --junitxml=reports/junit-unit.xml
+      - name: Say what kind of failure it is (qa/classify.py)
+        if: failure()
+        run: python -m qa classify reports/junit-unit.xml | tee -a "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -97,6 +100,9 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: pip install -e ".[dev]"
       - run: pytest -q -m "db and not system" --ignore=tests/protocol --ignore=tests/monitor --ignore=tests/sensor --ignore=tests/simulator --junitxml=reports/junit-api.xml
+      - name: Say what kind of failure it is (qa/classify.py)
+        if: failure()
+        run: python -m qa classify reports/junit-api.xml | tee -a "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -133,6 +139,9 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: pip install -e ".[dev]"
       - run: pytest -q -m "not system" tests/protocol tests/monitor tests/sensor tests/simulator --junitxml=reports/junit-protocol.xml
+      - name: Say what kind of failure it is (qa/classify.py)
+        if: failure()
+        run: python -m qa classify reports/junit-protocol.xml | tee -a "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -207,7 +216,23 @@ jobs:
           chmod +x toxiproxy-server
           echo "PULSEGUARD_TOXIPROXY=$PWD/toxiproxy-server" >> "$GITHUB_ENV"
       - run: pytest tests/system -q --junitxml=reports/junit-system.xml
-      - run: robot -A acceptance/robot.args acceptance/suites
+      - name: Say what kind of failure it is (qa/classify.py)
+        if: failure()
+        run: python -m qa classify reports/junit-system.xml | tee -a "$GITHUB_STEP_SUMMARY" || true
+      - id: robot
+        run: robot -A acceptance/robot.args acceptance/suites
+        env:
+          PULSEGUARD_ENV: ci
+      # A failed acceptance test is run once more on the same code: flaky or broken (qa/flaky.py).
+      - name: Run the failed acceptance tests again and judge them
+        if: failure() && steps.robot.conclusion == 'failure'
+        run: |
+          robot -A acceptance/robot.args --rerunfailed reports/robot/output.xml \
+            --output rerun.xml --log NONE --report NONE --outputdir reports/robot-rerun \
+            acceptance/suites || true
+          python -m qa classify reports/robot/output.xml | tee -a "$GITHUB_STEP_SUMMARY" || true
+          python -m qa judge reports/robot/output.xml reports/robot-rerun/rerun.xml \
+            | tee -a "$GITHUB_STEP_SUMMARY" || true
         env:
           PULSEGUARD_ENV: ci
       - uses: actions/upload-artifact@v4
@@ -221,7 +246,9 @@ jobs:
         if: always()
         with:
           name: robot-acceptance
-          path: reports/robot
+          path: |
+            reports/robot
+            reports/robot-rerun
           if-no-files-found: error
           retention-days: 14
 

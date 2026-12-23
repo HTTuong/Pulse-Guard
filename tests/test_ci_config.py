@@ -113,8 +113,14 @@ def test_the_system_tests_run_only_at_night_or_when_asked_and_no_other_job_start
     assert "schedule" in condition and "workflow_dispatch" in condition
     assert "push" not in condition and "pull_request" not in condition
     assert jobs()["system"]["env"]["PULSEGUARD_SYSTEM_TESTS"] == "1"
-    assert commands("system")[-2].startswith("pytest tests/system -q")
-    assert commands("system")[-1] == "robot -A acceptance/robot.args acceptance/suites"
+    system_commands = commands("system")
+    pytest_at = next(
+        n for n, c in enumerate(system_commands) if c.startswith("pytest tests/system -q")
+    )
+    assert system_commands[pytest_at + 1].startswith(
+        "python -m qa classify"
+    )  # what kind of failure
+    assert "robot -A acceptance/robot.args acceptance/suites" in system_commands
     night = jobs()["web-real"]["if"]  # the slow browser run goes with the night job
     assert "schedule" in night and "workflow_dispatch" in night
     assert "push" not in night and "pull_request" not in night
@@ -229,12 +235,15 @@ def test_the_report_names_of_the_matrix_jobs_differ_so_that_no_upload_overwrites
 
 
 def test_the_acceptance_suites_run_in_the_system_job_with_ci_settings_and_keep_the_report() -> None:
-    step = next(s for s in jobs()["system"]["steps"] if s.get("run", "").startswith("robot "))
+    steps = jobs()["system"]["steps"]
+    step = next(s for s in steps if s.get("run", "").startswith("robot "))
     assert step["env"] == {"PULSEGUARD_ENV": "ci"}  # acceptance/variables/ci.py, not local.py
     assert "--pythonpath ." in (ROOT / "acceptance" / "robot.args").read_text(encoding="utf-8")
     upload = jobs()["system"]["steps"][-1]
     assert upload["uses"].startswith("actions/upload-artifact@")
-    assert upload["if"] == "always()" and upload["with"]["path"] == "reports/robot"
+    # The report and the rerun of the failed tests (qa/flaky.py) travel together.
+    assert upload["if"] == "always()"
+    assert upload["with"]["path"].split() == ["reports/robot", "reports/robot-rerun"]
     assert upload["with"]["if-no-files-found"] == "error"
 
 
@@ -267,3 +276,16 @@ def test_debugging_guide_matches_workflow() -> None:
     runs = [run for job in jobs() for run in commands(job)]
     for command in quoted:
         assert any(run.startswith(command.strip()) for run in runs), command
+
+
+def test_a_failed_acceptance_test_is_run_again_only_when_robot_itself_failed() -> None:
+    steps = jobs()["system"]["steps"]
+    robot = next(s for s in steps if s.get("run", "").startswith("robot -A"))
+    assert robot["id"] == "robot"
+    again = next(s for s in steps if "--rerunfailed" in s.get("run", ""))
+    # Not after a red pytest step: then Robot never ran and there is no output.xml to rerun.
+    assert again["if"] == "failure() && steps.robot.conclusion == 'failure'"
+    assert "reports/robot/output.xml" in again["run"]
+    assert "python -m qa judge reports/robot/output.xml reports/robot-rerun/rerun.xml" in re.sub(
+        r"\\\n\s*", "", again["run"]
+    )
