@@ -257,3 +257,13 @@ def test_the_system_job_installs_a_pinned_toxiproxy_and_checks_its_hash_before_u
     )
     for job in ("unit", "api", "protocol"):
         assert "toxiproxy" not in " ".join(commands(job)).lower()  # a push does not need it
+
+
+def test_debugging_guide_matches_workflow() -> None:
+    """The commands in docs/ci-debugging.md are the ones the workflow runs."""
+    guide = (ROOT / "docs" / "ci-debugging.md").read_text()
+    quoted = re.findall(r"^((?:pytest|robot) [^#\n]*?)\s*(?:#.*)?$", guide, re.MULTILINE)
+    assert len(quoted) == 5
+    runs = [run for job in jobs() for run in commands(job)]
+    for command in quoted:
+        assert any(run.startswith(command.strip()) for run in runs), command
