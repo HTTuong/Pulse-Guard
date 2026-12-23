@@ -66,9 +66,9 @@ All as the requirements say (REQ-ACC-02). Not a defect, but worth saying: an adm
 
 ## Observations for Tuong (no change made)
 
-- **O-2** The 409 message says "This alarm is no longer active". It is true for an alarm that was resolved and for one a colleague acknowledged. For a nurse the second is the case worth knowing about ("acknowledged by a colleague").
-- **O-3** After an alarm is acknowledged, the red badge "1 alarm" in the patient's card stays red, while the same alarm in the panel turns grey. The PRD does not say what the card shows.
-- **O-4** The panel is sorted by priority and then by start time, oldest first (REQ-VIEW-02). So acknowledged alarms from before an event sit above new active alarms of the same priority: after the outage two acknowledged alarms came first and the four that needed action below them. With more alarms the active ones could be off the screen. The sentence in the PRD is followed; whether it is what a ward wants is a question for the PRD.
+- **O-2** (done 2026-12-23, lesson 37/06: the page says "A colleague has already acknowledged this alarm" or "This alarm has already ended", from the server's title) The 409 message says "This alarm is no longer active". It is true for an alarm that was resolved and for one a colleague acknowledged. For a nurse the second is the case worth knowing about ("acknowledged by a colleague").
+- **O-3** (done 2026-12-23: the red badge counts active alarms only; acknowledged ones get a grey "N acknowledged" badge) After an alarm is acknowledged, the red badge "1 alarm" in the patient's card stays red, while the same alarm in the panel turns grey. The PRD does not say what the card shows.
+- **O-4** (done 2026-12-23: the panel lists active alarms before acknowledged ones, and REQ-VIEW-02 says so; the paged `GET /alarms` keeps priority then start) The panel is sorted by priority and then by start time, oldest first (REQ-VIEW-02). So acknowledged alarms from before an event sit above new active alarms of the same priority: after the outage two acknowledged alarms came first and the four that needed action below them. With more alarms the active ones could be off the screen. The sentence in the PRD is followed; whether it is what a ward wants is a question for the PRD.
 - **O-5** is F-19, see charter 4.
 
 ## What this session did not look at

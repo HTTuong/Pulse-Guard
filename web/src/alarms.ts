@@ -47,8 +47,12 @@ export function panelRows(sessions: OverviewSession[]): PanelRow[] {
       });
     }
   }
+  // What still needs a person comes first (O-4, REQ-VIEW-02): an alarm somebody has already
+  // acknowledged is not what the ward looks for, and with many of them the active ones could be
+  // pushed off the screen. Within each group: priority, then oldest first.
   return rows.sort(
     (a, b) =>
+      Number(b.needsAction) - Number(a.needsAction) ||
       (PRIORITY_RANK[a.alarm.priority] ?? 9) - (PRIORITY_RANK[b.alarm.priority] ?? 9) ||
       a.alarm.started_at.localeCompare(b.alarm.started_at) ||
       a.alarm.id.localeCompare(b.alarm.id),
@@ -69,6 +73,14 @@ export function ackOutcome(error: unknown): AckOutcome {
   if (error === null) return { kind: "done" };
   const status = typeof error === "object" && error !== null && "status" in error ? (error as { status: number }).status : 0;
   if (status === 409) {
+    // The server says which: "Alarm is acknowledged" (a colleague was first) or "Alarm is resolved" (it ended) (O-2).
+    const said = error instanceof Error ? error.message.toLowerCase() : "";
+    if (said.includes("acknowledged")) {
+      return { kind: "already", text: "A colleague has already acknowledged this alarm; the list has been refreshed." };
+    }
+    if (said.includes("resolved")) {
+      return { kind: "already", text: "This alarm has already ended; the list has been refreshed." };
+    }
     return { kind: "already", text: "This alarm is no longer active; the list has been refreshed." };
   }
   if (status === 403) return { kind: "failed", text: "You are not allowed to acknowledge alarms for this unit." };

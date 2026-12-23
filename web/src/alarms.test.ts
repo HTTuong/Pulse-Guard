@@ -28,7 +28,7 @@ const session = (bed: string, alarms: Alarm[]): OverviewSession => ({
 });
 
 describe("alarm panel order", () => {
-  it("orders by priority, then start time, oldest first (REQ-VIEW-02), whatever the state", () => {
+  it("puts what needs a person first, then priority, then oldest first (REQ-VIEW-02, O-4)", () => {
     const rows = panelRows([
       session("B1", [
         alarm({ id: "ack-high", state: "ACKNOWLEDGED", priority: "HIGH", started_at: "2026-12-18T09:00:00Z" }),
@@ -37,7 +37,7 @@ describe("alarm panel order", () => {
       ]),
       session("B2", [alarm({ id: "act-high", priority: "HIGH", started_at: "2026-12-18T10:09:00Z" })]),
     ]);
-    expect(rows.map((r) => r.alarm.id)).toEqual(["ack-high", "act-high", "act-med-old", "act-med-new"]);
+    expect(rows.map((r) => r.alarm.id)).toEqual(["act-high", "act-med-old", "act-med-new", "ack-high"]);
   });
   it("says whose alarm it is and whether it needs a person", () => {
     const [row] = panelRows([session("B1", [alarm({})])]);
@@ -64,6 +64,13 @@ describe("who can acknowledge", () => {
   it("explains a 409 as 'no longer active' and refreshes, not as a failure to retry", () => {
     expect(ackOutcome(null).kind).toBe("done");
     expect(ackOutcome(new ApiError(409, "ALARM_NOT_ACTIVE", "Conflict"))).toMatchObject({ kind: "already" });
+  });
+  it("says who was first when the server says it (O-2): a colleague, or the alarm ended", () => {
+    const acknowledged = ackOutcome(new ApiError(409, "ALARM_NOT_ACTIVE", "Alarm is acknowledged"));
+    expect(acknowledged).toMatchObject({ kind: "already" });
+    expect(acknowledged.kind === "already" && acknowledged.text).toContain("colleague");
+    const resolved = ackOutcome(new ApiError(409, "ALARM_NOT_ACTIVE", "Alarm is resolved"));
+    expect(resolved.kind === "already" && resolved.text).toContain("ended");
     expect(ackOutcome(new ApiError(403, "FORBIDDEN", "Forbidden")).kind).toBe("failed");
     expect(ackOutcome(new Error("x")).kind).toBe("failed");
   });

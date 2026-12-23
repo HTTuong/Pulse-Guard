@@ -437,7 +437,7 @@ No numbered finding: the tests were written first and failed for the right reaso
 - F-32: the page scrolled sideways below about 560 px (the alarm row is a grid of fixed columns, 564 px at a 375 px window). F-33: a name of 100 characters with no space ran out of its card and made the page 1631 px wide at a 1280 px window. F-34: serial numbers broke at the hyphen and "--" for a missing value broke into two lines. F-35: the browser asked for `/favicon.ico` on every load and got 404.
 - Severity: Low. The central view is meant for a ward screen, but a zoomed page or a laptop window shows the same faults, and a nurse who has to scroll sideways to reach Acknowledge is slower.
 - Fixed in `web/src/styles.css`, `web/src/Dashboard.tsx` and `web/index.html`. Tests: `web/tests/mocked/layout.spec.ts`, which fails on the old CSS (3 of 4) and passes now; F-34 was checked by eye only.
-- Not changed, for Tuong: O-2 to O-4 in `docs/exploratory-testing.md` (the 409 wording, the badge of an acknowledged alarm, the order of the panel).
+- O-2 to O-4 in `docs/exploratory-testing.md` (the 409 wording, the badge of an acknowledged alarm, the order of the panel) were decided and done on 2026-12-23 (lesson 37/06, by Claude on Tuong's instruction to follow best practice).
 
 ## F-36: the nightly acceptance run was red for three nights, because FI-13 asked for an alarm that F-19 only sometimes raises (lesson 36/02)
 

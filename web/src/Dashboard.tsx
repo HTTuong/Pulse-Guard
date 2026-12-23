@@ -128,7 +128,10 @@ interface CardProps {
 }
 
 function PatientCard({ session, current, now, selected, onSelect }: CardProps) {
-  const alarms = session.open_alarms.length;
+  // The red badge is for what still needs a person (O-3); alarms somebody has acknowledged are
+  // grey, so a card does not look like an emergency after the nurse has dealt with it.
+  const active = session.open_alarms.filter((a) => a.state === "ACTIVE").length;
+  const acknowledged = session.open_alarms.length - active;
   return (
     <article className={`card${selected ? " selected" : ""}`} data-testid="patient-card" data-bed={session.bed_label}>
       <header>
@@ -136,9 +139,14 @@ function PatientCard({ session, current, now, selected, onSelect }: CardProps) {
         <button type="button" className="link name" data-testid="name" onClick={onSelect}>
           {patientName(session)}
         </button>
-        {alarms > 0 && (
+        {active > 0 && (
           <span className="alarm-count" data-testid="alarm-count">
-            {alarms} {alarms === 1 ? "alarm" : "alarms"}
+            {active} {active === 1 ? "alarm" : "alarms"}
+          </span>
+        )}
+        {acknowledged > 0 && (
+          <span className="alarm-count acknowledged" data-testid="alarm-count-acknowledged">
+            {acknowledged} acknowledged
           </span>
         )}
       </header>

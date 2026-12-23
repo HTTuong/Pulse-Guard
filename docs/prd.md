@@ -162,7 +162,7 @@ From the NEWS2 bands ([NWAS](https://www.nwas.nhs.uk/publications/news2-national
 **REQ-VIEW-01 (Must)** The central view lists the open sessions of the user's units with the latest value of each parameter and its age.
 - A value older than 15 s is shown as stale, never as current.
 
-**REQ-VIEW-02 (Must)** Alarms are listed by priority, then by start time, oldest first; a technical alarm is shown next to the parameter it affects.
+**REQ-VIEW-02 (Must)** Alarms are listed by priority, then by start time, oldest first; in the alarm panel of the central view the alarms that still need a person (active) come before the acknowledged ones, each group in that order (O-4); a technical alarm is shown next to the parameter it affects.
 
 **REQ-VIEW-04 (Must)** When the central view cannot reach the backend for 10 s, it says so on every screen and marks all values as not current.
 - It never keeps showing the last values as current while the backend is unreachable.

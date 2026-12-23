@@ -134,12 +134,19 @@ test.describe("alarms (REQ-ALM-03, REQ-ALM-04)", () => {
     await page.goto("/");
     const rows = page.getByTestId("alarm-row");
     await expect(rows).toHaveCount(3);
-    // a-ack (HIGH, 10:00) and a-high (HIGH, 10:00) share a start: the id breaks the tie; then MEDIUM
-    await expect(rows.nth(0)).toHaveAttribute("data-state", "ACKNOWLEDGED");
-    await expect(rows.nth(0).getByTestId("acknowledge")).toHaveCount(0);
-    await expect(rows.nth(1)).toHaveAttribute("data-priority", "HIGH");
-    await expect(rows.nth(1)).toHaveAttribute("data-state", "ACTIVE");
-    await expect(rows.nth(2)).toHaveAttribute("data-priority", "MEDIUM");
+    // What needs a person comes first (O-4): the active HIGH, then the active MEDIUM, then the
+    // acknowledged HIGH, which has no button.
+    await expect(rows.nth(0)).toHaveAttribute("data-priority", "HIGH");
+    await expect(rows.nth(0)).toHaveAttribute("data-state", "ACTIVE");
+    await expect(rows.nth(1)).toHaveAttribute("data-priority", "MEDIUM");
+    await expect(rows.nth(2)).toHaveAttribute("data-state", "ACKNOWLEDGED");
+    await expect(rows.nth(2).getByTestId("acknowledge")).toHaveCount(0);
+    // O-3: the card of B1 has one active alarm (red) and one acknowledged (grey)
+    const b1 = page.locator('[data-testid="patient-card"][data-bed="B1"]');
+    await expect(b1.getByTestId("alarm-count")).toHaveText("1 alarm");
+    await expect(b1.getByTestId("alarm-count-acknowledged")).toHaveText("1 acknowledged");
+    const b2 = page.locator('[data-testid="patient-card"][data-bed="B2"]');
+    await expect(b2.getByTestId("alarm-count-acknowledged")).toHaveCount(0);
     await expect(page.getByTestId("alarm-summary")).toHaveText("2 to acknowledge, 1 acknowledged");
   });
 
@@ -170,12 +177,12 @@ test.describe("alarms (REQ-ALM-03, REQ-ALM-04)", () => {
         overviewOf(session("B1", { open_alarms: [alarm({ state: taken ? "ACKNOWLEDGED" : "ACTIVE" })] })),
       acknowledge: () => {
         taken = true; // the colleague's click arrived just before ours
-        return { status: 409 };
+        return { status: 409, body: { type: "/problems/alarm-not-active", title: "Alarm is acknowledged", status: 409, code: "ALARM_NOT_ACTIVE" } };
       },
     });
     await page.goto("/");
     await page.getByTestId("acknowledge").click();
-    await expect(page.getByTestId("alarm-message")).toContainText("no longer active");
+    await expect(page.getByTestId("alarm-message")).toContainText("A colleague has already acknowledged"); // O-2
     await expect(page.getByTestId("alarm-state")).toHaveText("acknowledged", { timeout: 1_000 }); // refreshed at once
     expect(state.calls.acknowledge).toHaveLength(1);
   });
