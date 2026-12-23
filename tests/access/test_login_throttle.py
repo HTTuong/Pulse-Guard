@@ -64,7 +64,7 @@ class TestAgainstTheApi:
 
     def test_the_delay_grows_with_each_failure_and_stops_at_a_minute(self) -> None:
         self.fail(throttle.FREE_TRIES_EMAIL)
-        waits = []
+        waits: list[int] = []
         for _ in range(9):
             self.wait(waits[-1] if waits else 0)  # the shortest wait that is enough
             assert self.login(password="wrong password!!").status_code == 401
