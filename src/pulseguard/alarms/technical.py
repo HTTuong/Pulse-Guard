@@ -36,7 +36,7 @@ class Watch:
     last_data: datetime | None  # newest stored data; None if it never sent any
     watched_since: datetime  # when it joined the session
     run_start: datetime | None  # where the unbroken run that ends at last_data began
-    held: bool = False  # a sensor whose monitor has not called since: maybe the monitor's silence
+    held: bool = False  # silence that may not be the device's: its monitor's or the backend's gap
 
 
 @dataclass(frozen=True)

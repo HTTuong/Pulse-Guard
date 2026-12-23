@@ -22,14 +22,11 @@ A database that is down is told to clients as 503, the monitor keeps its reading
     ...    readings in its buffer and is told 503 on every try. When the database is back the
     ...    monitor's buffer empties and every reading is stored: none missing, none twice,
     ...    in measured order. The backend heard no heartbeat from the monitor for more than 15 s,
-    ...    so the monitor is shown LOST once the database is back, with a high alarm that stays
-    ...    until a nurse has seen it (REQ-ALM-05, finding F-19). Whether it is raised at all depends
-    ...    on which comes first after the database is back: the next sweep of the watchdog (every
-    ...    second) or the next call of the monitor. The nightly run of 2026-12-20, 21 and 22 had no
-    ...    such alarm, so the test accepts none or one, and checks the alarm's life when there is
-    ...    one (finding F-36). A SENSOR_LOST of a sensor that kept
-    ...    talking to its monitor can come with it, and is not asserted: whether it is raised
-    ...    depends on how soon the monitor's buffer is delivered (F-19).
+    ...    but the silence was the backend's own (the database was away), so no MONITOR_LOST is
+    ...    raised: after a gap of its own the watchdog gives the devices a grace period (finding
+    ...    F-19, option (a); F-36 had made this test accept an alarm or none). A SENSOR_LOST of a
+    ...    sensor that kept talking to its monitor is not asserted here: it is held for the same
+    ...    grace (tests/alarms/test_watchdog_grace.py).
     [Tags]    REQ-CON-03    REQ-ALM-05    REQ-NFR-03
     Anna Is Admitted With A Pulse Oximeter
     The Patient Monitor Of Anna Is Switched On
@@ -52,12 +49,7 @@ A database that is down is told to clients as 503, the monitor keeps its reading
     The Stored Readings Of Anna Should Match What Was Sent
     The Readings Of Anna Should Be In Measured Order
     The Backend Should Be Healthy
-    Anna Should Have At Most 1 MONITOR_LOST Alarms
-    ${lost}=    The Number Of MONITOR_LOST Alarms Of Anna
-    Run Keyword If    ${lost} == 1    The MONITOR_LOST Alarm Of Anna Should Have Cleared
-    Run Keyword If    ${lost} == 1    The Nurse Acknowledges The MONITOR_LOST Alarm Of Anna
-    Run Keyword If    ${lost} == 1    The MONITOR_LOST Alarm Of Anna Should Be RESOLVED
-    Run Keyword If    ${lost} == 1    History Of The MONITOR_LOST Alarm Of Anna Should Be Consistent
+    Anna Should Have At Most 0 MONITOR_LOST Alarms
 
 A database that hangs instead of refusing delays the monitor, but nothing is lost or stored twice
     [Documentation]    FI-14. Connections stay open and nothing passes for 20 s. The backend

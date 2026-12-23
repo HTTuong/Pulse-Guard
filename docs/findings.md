@@ -320,6 +320,8 @@ No numbered finding: the tests were written first and failed for the right reaso
 
 ## F-19: after a database outage longer than 15 s the backend raises technical alarms for devices that were fine
 
+- **Fixed 2026-12-23 (lesson 37/02), option (a), decided by Claude on Tuong's instruction to follow best practice.** The watchdog stores when it last ran (`watchdog_state`, migration 0008). A round that finds the last one more than 5 s old knows that the backend was away (an outage, a restart, a pause) and for 35 s (longer than the monitor's 30 s wait) raises no new silence; open alarms are not touched, and a device still silent when the grace ends is raised then, dated by its own silence. The state is in the database, so a second process or a restart knows the same. Price: a real loss that began during the grace shows up to 35 s later. Tests: `tests/alarms/test_watchdog_grace.py`; FI-13 asserts no MONITOR_LOST again. Why not (b): a high alarm that appears and resolves at once teaches nurses to ignore alarms. Why not (c): the ward is where it hurts.
+
 - Found: 2026-12-17, d278 (lesson 26/01), in the same run. Not fixed; the decision is the product owner's (see below).
 - Steps: a monitor and a sensor work; cut the database for 20 s; restore it.
 - Result:
@@ -440,5 +442,5 @@ No numbered finding: the tests were written first and failed for the right reaso
 - **Not found:** why the order changed on 20 December on the same commit, and why it differs between two runs on one machine. Newer versions of dependencies (only the direct ones are pinned, see docs/ci.md) are a possible cause and were not tested.
 - Severity: Low for the product (F-19 is still open and still the real question), High for the signal: a night run that is red every night is not looked at, and a real failure would hide in it.
 - Changed: the test now accepts none or one MONITOR_LOST (`Should Have At Most 1`) and checks the alarm's life (cleared, acknowledged, resolved, history consistent) when there is one. The keywords `The Number Of ${code} Alarms Of ${patient}` and `${patient} Should Have At Most ${count} ${code} Alarms` were added to `AlarmLibrary.py`. It passes now (1 test, 51 s here). The test is weaker on purpose: it can no longer fail if the alarm stops being raised at all.
-- For Tuong (decides F-19): the clean answer is the grace period of option (a) in F-19, after which the outcome is "never raised" and the test can say so exactly again.
+- Closed by the fix of F-19 (lesson 37/02): the grace period makes the outcome "never raised", and FI-13 asserts it exactly again.
 - Related: F-19.

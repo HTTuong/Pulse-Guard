@@ -52,11 +52,11 @@ def test_a_failed_round_is_logged_and_the_next_round_runs(
     calls = {"n": 0}
     real = watchdog.sweep
 
-    def flaky(db: object, now: object) -> int:
+    def flaky(db: object, now: object, watch_gaps: bool = False) -> int:
         calls["n"] += 1
         if calls["n"] == 1:
             raise RuntimeError("database went away for a moment")
-        return real(db, now)  # type: ignore[arg-type]
+        return real(db, now, watch_gaps)  # type: ignore[arg-type]
 
     monkeypatch.setattr(app_module, "sweep", flaky)
     equipped_bed(ward, 1)

@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from pulseguard.alarms.grace import in_grace
 from pulseguard.alarms.service import record
 from pulseguard.alarms.technical import RUN_GAP, SILENCE, Change, Open, Watch, decide, lost_at
 from pulseguard.models import (
@@ -32,10 +33,15 @@ LOCK_KEY = 254_0005  # any constant; one per kind of job
 WINDOW = timedelta(seconds=60)  # how far back a run of readings is followed; longer is enough
 
 
-def sweep(db: Session, now: datetime) -> int:
-    """One round. Returns how many alarm changes it made; the caller commits."""
+def sweep(db: Session, now: datetime, watch_gaps: bool = False) -> int:
+    """One round. Returns how many alarm changes it made; the caller commits.
+
+    With `watch_gaps` the round also asks whether the backend itself was away (grace.py) and, if
+    so, raises no new silence (F-19). The app sets it; tests of the rules leave it off and use a
+    clock that jumps."""
     if not db.scalar(select(func.pg_try_advisory_xact_lock(LOCK_KEY))):
         return 0
+    grace = watch_gaps and in_grace(db, now)
     rows = db.execute(
         select(DeviceAssignment, Device)
         .join(Device, Device.id == DeviceAssignment.device_id)
@@ -54,6 +60,7 @@ def sweep(db: Session, now: datetime) -> int:
             if device.kind == "PATIENT_MONITOR":
                 has_monitor = True
                 watch = monitor_watch(db, assignment, device)
+                watch = replace(watch, held=grace)
                 monitor_heard = watch.last_data
                 changes += apply(db, session_id, device, watch, now)
         for assignment, device in devices:
@@ -63,7 +70,9 @@ def sweep(db: Session, now: datetime) -> int:
                 # the monitor called after the sensor's 15 s were up; until then it may be the
                 # monitor's, whose last call is about a second later than the last reading it
                 # carried. Found by the system test of a killed monitor (d254).
-                if has_monitor and (monitor_heard is None or monitor_heard < lost_at(watch)):
+                if grace or (
+                    has_monitor and (monitor_heard is None or monitor_heard < lost_at(watch))
+                ):
                     watch = replace(watch, held=True)
                 changes += apply(db, session_id, device, watch, now)
     return changes + end_for_unassigned(db)

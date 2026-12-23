@@ -134,14 +134,9 @@ class AlarmLibrary:
             f"{[(a['state'], a['priority']) for a in found]}"
         )
 
-    @keyword("The Number Of ${code} Alarms Of ${patient}")
-    def number_of_alarms(self, code: str, patient: str) -> int:
-        """For a suite that must accept more than one outcome (F-36), with the reason beside it."""
-        return len(_find(patient, code))
-
     @keyword("${patient} Should Have At Most ${count} ${code} Alarms")
     def should_have_at_most(self, patient: str, count: str, code: str) -> None:
-        """For an alarm that depends on timing and is not a rule (F-19, F-36): it may be absent."""
+        """For an alarm that must not be there, or may be absent (0 is the first case)."""
         found = _find(patient, code)
         assert len(found) <= int(count), (
             f"{patient} has {len(found)} {_code(code)} alarms, at most {count} expected: "

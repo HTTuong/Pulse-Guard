@@ -123,6 +123,15 @@ class DeviceConnection(Base):
     reported_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("device.id"))
 
 
+class WatchdogState(Base):
+    """One row (id 1): when the watchdog last ran and until when it does not raise silence."""
+
+    __tablename__ = "watchdog_state"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    last_sweep_at: Mapped[datetime] = mapped_column(Timestamp)
+    grace_until: Mapped[datetime | None] = mapped_column(Timestamp)
+
+
 class DeviceStatusEvent(Base):
     __tablename__ = "device_status_event"
     monitor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("device.id"), primary_key=True)

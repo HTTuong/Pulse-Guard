@@ -79,7 +79,7 @@ AlarmLibrary: the life of an alarm, and who may act on it.
 | Keyword | What it does |
 |---|---|
 | `${patient} Should Have A ${code} Alarm With ${priority} Priority` | Waits for the alarm to exist with that priority. A medium alarm may become high, so it is the priority that is waited for. |
-| `${patient} Should Have At Most ${count} ${code} Alarms` | For an alarm that depends on timing and is not a rule (F-19, F-36): it may be absent. |
+| `${patient} Should Have At Most ${count} ${code} Alarms` | For an alarm that must not be there, or may be absent (0 is the first case). |
 | `${patient} Should Have Exactly ${count} ${code} Alarms` | One condition is one alarm, not one per reading (REQ-ALM-02). |
 | `${patient} Should Have No Open Alarms` | Alarms of a closed session are never shown as current (REQ-ALM-08). |
 | `${who} Acknowledges The ${code} Alarm Of ${patient}` | Nurses and physicians of the patient's unit may. |
@@ -95,7 +95,6 @@ AlarmLibrary: the life of an alarm, and who may act on it.
 | `The ${code} Alarm Of ${patient} Should Not Be New` | The alarm has the same identity and the same start as when it was noted: it was not lost and raised again. |
 | `The ${code} Alarm Of ${patient} Should Start With The Silence` | It is dated 15 s after the last reading that came before it (REQ-ALM-05), not when someone looked. `late=` is how much later than that the dating may be (a monitor's last call is not a reading). |
 | `The ${code} Alarm Of ${patient} Was Acknowledged By ${who}` | The alarm and its history name the person who acknowledged it. |
-| `The Number Of ${code} Alarms Of ${patient}` | For a suite that must accept more than one outcome (F-36), with the reason beside it. |
 | `The Ward Has A Physician` | An admin makes a physician who works on unit W1, the unit of the patients. |
 
 ## FaultLibrary

@@ -30,7 +30,7 @@ log = logging.getLogger("pulseguard.watchdog")
 
 def watchdog_round(app: FastAPI) -> int:
     with app.state.sessionmaker() as db:
-        changed = sweep(db, app.state.clock.now())
+        changed = sweep(db, app.state.clock.now(), watch_gaps=True)
         db.commit()
     return changed
 
