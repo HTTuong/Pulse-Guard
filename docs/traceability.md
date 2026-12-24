@@ -109,7 +109,7 @@ and when a requirement has no test and no written reason.
 | REQ-NFR-02 | Must | · | · | · | · | · | · | · | **none** |
 | REQ-NFR-03 | Must | · | · | 39 | · | 20 | · | · | 2 |
 | REQ-NFR-04 | Must | · | 17 | · | · | · | · | · | 1 |
-| **Tests** | | 100 of 376 | 331 of 347 | 268 of 308 | 9 of 18 | 33 of 34 | 6 of 38 | 19 of 25 | |
+| **Tests that name a requirement** | | 100 | 331 | 268 | 9 | 33 | 6 | 19 | |
 
 Requirements with no test in any layer:
 

@@ -246,6 +246,12 @@ def test_the_matrix_says_none_for_an_uncovered_requirement_and_lists_the_single_
     assert "REQ-SES-03: **no reason written**" in text
 
 
+def test_a_test_that_names_no_requirement_does_not_change_the_document() -> None:
+    named = [item("unit", "REQ-SES-01")]
+    assert rtm.render(named) == rtm.render([*named, item("unit"), item("vitest")])
+    assert "| **Tests that name a requirement** | | 1 | 0 |" in rtm.render(named)
+
+
 def test_the_csv_has_one_row_per_requirement_with_a_count_per_layer(tmp_path: Path) -> None:
     out = tmp_path / "sub" / "rtm.csv"
     rtm.write_csv(out, [item("unit", "REQ-SES-01"), item("Robot", "REQ-SES-01")])

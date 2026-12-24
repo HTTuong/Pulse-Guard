@@ -208,13 +208,14 @@ def render(items: list[Item] | None = None) -> str:
         cells = " | ".join(str(n) if n else "·" for n in row.values())
         layers = sum(1 for n in row.values() if n)
         rows.append(f"| {req} | {prd[req][0]} | {cells} | {layers if layers else '**none**'} |")
-    totals = {layer: sum(1 for item in items if item.layer == layer) for layer in LAYERS}
+    # Only tests that name a requirement are counted: adding any other test must not make the
+    # document out of date.
     named = {
         layer: sum(1 for item in items if item.layer == layer and item.ids) for layer in LAYERS
     }
     rows.append(
-        "| **Tests** | | "
-        + " | ".join(f"{named[layer]} of {totals[layer]}" for layer in LAYERS)
+        "| **Tests that name a requirement** | | "
+        + " | ".join(str(named[layer]) for layer in LAYERS)
         + " | |"
     )
     lines = ["\n".join(rows), ""]
