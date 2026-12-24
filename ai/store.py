@@ -15,8 +15,8 @@ class ForbiddenWrite(Exception):
     """An AI tool tried to write outside its own folders."""
 
 
-def write_text(path: Path | str, text: str, root: Path = ROOT) -> Path:
-    base = root.resolve()
+def write_text(path: Path | str, text: str, root: Path | None = None) -> Path:
+    base = (root or ROOT).resolve()
     target = Path(path)
     target = (target if target.is_absolute() else base / target).resolve()  # no "..", no symlink
     if not any(target.is_relative_to(base / folder) for folder in ALLOWED):

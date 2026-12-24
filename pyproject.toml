@@ -21,6 +21,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+ai = [
+  "anthropic==2.25.0",  # only for the anthropic provider of ai/ (lesson 12/02)
+]
 perf = [
   "locust==2.48.0",  # load tests (perf/, d283)
 ]
@@ -35,6 +38,7 @@ dev = [
   "types-jsonschema==4.25.1.20250822",
   "hypothesis==6.173.3",  # property tests (d264)
   "robotframework==7.5.1",  # acceptance suites (d268)
+  "anthropic==2.25.0",  # the same pin as the `ai` extra: types and request-shape tests of ai/
 ]
 
 [tool.hatch.build.targets.wheel]

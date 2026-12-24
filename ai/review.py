@@ -82,7 +82,14 @@ def is_person(name: str, provenance: Provenance) -> bool:
     return not any(word.rstrip("0123456789.") in NOT_A_PERSON for word in words)
 
 
-def decide(record: Record, item_id: str, verdict: str, by: str, reason: str) -> None:
+def decide(
+    record: Record,
+    item_id: str,
+    verdict: str,
+    by: str,
+    reason: str,
+    seen_warnings: bool = False,
+) -> None:
     if verdict not in (ACCEPTED, REJECTED):
         raise ReviewError(f"a decision is '{ACCEPTED}' or '{REJECTED}', not '{verdict}'")
     if not is_person(by, record.provenance):
@@ -91,6 +98,11 @@ def decide(record: Record, item_id: str, verdict: str, by: str, reason: str) -> 
         raise ReviewError("say why: a decision without a reason cannot be checked later")
     for item in record.items:
         if item.id == item_id:
+            if verdict == ACCEPTED and item.warnings and not seen_warnings:
+                raise ReviewError(
+                    f"{item_id} has warnings; read them, fix the content or say you have seen "
+                    f"them: {'; '.join(item.warnings)}"
+                )
             item.decision = Decision(
                 status="accepted" if verdict == ACCEPTED else "rejected",
                 by=by.strip(),
@@ -107,7 +119,7 @@ def accepted(record: Record) -> list[Item]:
     return [item for item in record.items if status(item) == ACCEPTED]
 
 
-def save(record: Record, path: Path, root: Path = store.ROOT) -> Path:
+def save(record: Record, path: Path, root: Path | None = None) -> Path:
     return store.write_text(path, record.model_dump_json(indent=2) + "\n", root)
 
 

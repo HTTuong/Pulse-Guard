@@ -45,6 +45,47 @@ cannot tell from the input.
 - With the `ollama` provider nothing leaves the machine. With the `anthropic` provider the
   redacted prompt is sent to the Claude API. With no provider configured nothing is sent.
 
+## Test design (lesson 12/02)
+
+```
+python -m ai design REQ-ALM-01                      # ask the configured model
+python -m ai design REQ-ALM-01 --prompt-only        # or: write the prompt, paste it anywhere
+python -m ai design REQ-ALM-01 --answer a.json --model NAME
+python -m ai show   docs/ai/reviews/test-scenarios-REQ-ALM-01.json
+python -m ai accept docs/ai/reviews/test-scenarios-REQ-ALM-01.json S1 --by "Your Name" --reason "..."
+python -m ai reject ... S6 --by "Your Name" --reason "..."
+python -m ai export docs/ai/reviews/test-scenarios-REQ-ALM-01.json
+```
+
+To call a model, set `PULSEGUARD_AI_PROVIDER` (`ollama`, with `PULSEGUARD_AI_MODEL`, or
+`anthropic`, with `PULSEGUARD_AI_API_KEY`; `pip install -e ".[ai]"`). `ANTHROPIC_*` variables are
+not used on purpose.
+
+The model gets one requirement with its sub-points, the requirements it names, and the
+conventions, decisions and default limits of `prd.md`. It must answer as a `ScenarioSet`
+(Pydantic, sent as a JSON schema). Checks that need no model then run:
+
+| Check | Result |
+|---|---|
+| `req_id` is not the requirement asked for | the scenario is dropped, and said |
+| `requirement_quote` is not in the text (15 characters or more) | warning: the expected result has no source |
+| a number in `expected_result` is not in the requirement or in a real quote | warning |
+| no steps, or the same title twice | warning |
+| a category has no scenario and no reason | note |
+
+A scenario with a warning can be accepted only with `--seen-warnings`. A person may edit the
+content in the JSON file; `accept` checks the edited text again, and an earlier decision no longer
+applies to it. `export` writes the accepted ones to `reports/ai/` as a work list with pytest
+stubs. They are not written into `tests/`: an unwritten test must not count as coverage in the
+traceability matrix.
+
+**The example in the repository** (`docs/ai/reviews/test-scenarios-REQ-ALM-01.json`) was written
+by Claude in the coding session and imported with `--answer`; no model API was called. It is not a
+blind trial: the author had seen the product. All eight scenarios are still proposals. One of them
+(S6) quotes the header of the limits table instead of the pulse row, and the number check caught
+it. It also asks two questions the requirement does not answer (the exact 5 s edge; whether time
+in the medium band counts towards the high one).
+
 ## Ways it can go wrong
 
 | Failure | What limits it | What is left |

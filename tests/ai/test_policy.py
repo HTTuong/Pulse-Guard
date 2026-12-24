@@ -2,6 +2,7 @@
 
 import ast
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -191,6 +192,14 @@ def test_secrets_and_addresses_are_taken_out_before_a_text_can_be_sent(
 def test_redacting_leaves_the_words_an_analysis_needs() -> None:
     line = '{"event": "monitor_lost", "device": "SEN-001", "seq": 41, "status": 503}'
     assert redact(line) == line
+
+
+@pytest.mark.parametrize("piece", ["x", "a.", "a-", "token", "ab@", "h://a:"])
+def test_a_long_run_of_text_in_a_log_does_not_make_redacting_crawl(piece: str) -> None:
+    long = piece * (60_000 // len(piece))
+    started = time.perf_counter()
+    redact(long)
+    assert time.perf_counter() - started < 2.0
 
 
 def test_every_rule_in_the_design_names_a_test_that_exists() -> None:

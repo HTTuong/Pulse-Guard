@@ -1,0 +1,195 @@
+{
+  "kind": "test-scenarios",
+  "subject": "REQ-ALM-01",
+  "provenance": {
+    "provider": "import",
+    "model": "claude-sonnet-5-6",
+    "made_at": "2026-12-24T09:31:52+00:00",
+    "prompt_version": "test_design.v1",
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "items": [
+    {
+      "id": "S1",
+      "content": {
+        "req_id": "REQ-ALM-01",
+        "category": "positive",
+        "title": "A high band value held past the debounce time raises one high alarm",
+        "preconditions": [
+          "an open session with a paired pulse rate sensor and default limits"
+        ],
+        "steps": [
+          "send a pulse of 140 once a second for 6 s"
+        ],
+        "expected_result": "One high priority alarm.",
+        "requirement_quote": "A pulse of 140 for 6 s raises one high priority alarm; for 4 s it raises none.",
+        "level": "unit",
+        "assumptions": []
+      },
+      "warnings": [],
+      "decision": null
+    },
+    {
+      "id": "S2",
+      "content": {
+        "req_id": "REQ-ALM-01",
+        "category": "positive",
+        "title": "A medium band value held past the debounce time raises one medium alarm",
+        "preconditions": [
+          "an open session with a paired pulse rate sensor and default limits"
+        ],
+        "steps": [
+          "send a pulse of 120 once a second for 11 s"
+        ],
+        "expected_result": "One medium priority alarm.",
+        "requirement_quote": "A pulse of 120 for 11 s raises one medium priority alarm; for 9 s it raises none.",
+        "level": "unit",
+        "assumptions": []
+      },
+      "warnings": [],
+      "decision": null
+    },
+    {
+      "id": "S3",
+      "content": {
+        "req_id": "REQ-ALM-01",
+        "category": "negative",
+        "title": "A high band value shorter than the debounce time raises nothing",
+        "preconditions": [
+          "an open session with a paired pulse rate sensor and default limits"
+        ],
+        "steps": [
+          "send a pulse of 140 once a second for 4 s",
+          "send a pulse of 80"
+        ],
+        "expected_result": "No alarm: for 4 s it raises none.",
+        "requirement_quote": "A pulse of 140 for 6 s raises one high priority alarm; for 4 s it raises none.",
+        "level": "unit",
+        "assumptions": []
+      },
+      "warnings": [],
+      "decision": null
+    },
+    {
+      "id": "S4",
+      "content": {
+        "req_id": "REQ-ALM-01",
+        "category": "negative",
+        "title": "A medium band value shorter than the debounce time raises nothing",
+        "preconditions": [
+          "an open session with a paired pulse rate sensor and default limits"
+        ],
+        "steps": [
+          "send a pulse of 120 once a second for 9 s",
+          "send a pulse of 80"
+        ],
+        "expected_result": "No alarm: for 9 s it raises none.",
+        "requirement_quote": "A pulse of 120 for 11 s raises one medium priority alarm; for 9 s it raises none.",
+        "level": "unit",
+        "assumptions": []
+      },
+      "warnings": [],
+      "decision": null
+    },
+    {
+      "id": "S5",
+      "content": {
+        "req_id": "REQ-ALM-01",
+        "category": "boundary",
+        "title": "The lower edge of the medium pulse band",
+        "preconditions": [
+          "an open session with a paired pulse rate sensor and default limits"
+        ],
+        "steps": [
+          "send a pulse of 111 for 11 s",
+          "in a second session send a pulse of 110 for 11 s"
+        ],
+        "expected_result": "111 raises one medium priority alarm; 110 raises none.",
+        "requirement_quote": "| Pulse rate | beats/min | ≤ 40 or ≥ 131 | 111 to 130 | 41 to 110 | 30 to 200 |",
+        "level": "unit",
+        "assumptions": [
+          "the default limits are in force"
+        ]
+      },
+      "warnings": [],
+      "decision": null
+    },
+    {
+      "id": "S6",
+      "content": {
+        "req_id": "REQ-ALM-01",
+        "category": "boundary",
+        "title": "The edge between the medium and the high pulse band",
+        "preconditions": [
+          "an open session with a paired pulse rate sensor and default limits"
+        ],
+        "steps": [
+          "send a pulse of 130 for 11 s",
+          "in a second session send a pulse of 131 for 6 s"
+        ],
+        "expected_result": "130 raises a medium priority alarm and 131 a high priority alarm.",
+        "requirement_quote": "High priority | Medium priority | No alarm | Absolute limits for any setting",
+        "level": "unit",
+        "assumptions": [
+          "the columns of the limits table give the priority of 130 and 131"
+        ]
+      },
+      "warnings": [
+        "the expected result has the number 130, which the text does not give",
+        "the expected result has the number 131, which the text does not give"
+      ],
+      "decision": null
+    },
+    {
+      "id": "S7",
+      "content": {
+        "req_id": "REQ-ALM-01",
+        "category": "timing",
+        "title": "One normal reading restarts the debounce time",
+        "preconditions": [
+          "an open session with a paired pulse rate sensor and default limits"
+        ],
+        "steps": [
+          "send a pulse of 140 for 4 s",
+          "send one pulse of 80",
+          "send a pulse of 140 for 4 s"
+        ],
+        "expected_result": "No alarm: the value did not stay in the band for 5 s.",
+        "requirement_quote": "raised when a parameter stays in its high or medium band for the debounce time",
+        "level": "unit",
+        "assumptions": [
+          "one reading outside the band means the value did not 'stay' in it"
+        ]
+      },
+      "warnings": [],
+      "decision": null
+    },
+    {
+      "id": "S8",
+      "content": {
+        "req_id": "REQ-ALM-01",
+        "category": "timing",
+        "title": "A medium value does not alarm on the high debounce time",
+        "preconditions": [
+          "an open session with a paired pulse rate sensor and default limits"
+        ],
+        "steps": [
+          "send a pulse of 120 for 6 s"
+        ],
+        "expected_result": "No alarm after 6 s for a medium priority value: it needs 10 s.",
+        "requirement_quote": "for the debounce time: 5 s for high, 10 s for medium priority",
+        "level": "unit",
+        "assumptions": []
+      },
+      "warnings": [],
+      "decision": null
+    }
+  ],
+  "notes": [
+    "not applicable, recovery: REQ-ALM-01 is about raising; what happens when the value returns is REQ-ALM-04, and gaps in the data are REQ-ALM-05",
+    "not applicable, security: no person acts in this requirement; who may see or acknowledge an alarm is in the access requirements",
+    "open question: Does a condition that lasts exactly 5 s (or exactly 10 s) raise the alarm? The text gives 4 s and 6 s, 9 s and 11 s, not the edge itself.",
+    "open question: Does time spent in the medium band count towards the 5 s of the high band when a value worsens during the debounce time?"
+  ]
+}
