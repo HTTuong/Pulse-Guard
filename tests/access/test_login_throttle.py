@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 import pytest
-from httpx import Response
+from httpx2 import Response
 from sqlalchemy import text
 
 from pulseguard.access import throttle

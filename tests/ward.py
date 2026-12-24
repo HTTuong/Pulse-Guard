@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -27,7 +27,7 @@ CONTRACT = Contract.load(Path(__file__).resolve().parent.parent / "docs" / "open
 CONTRACT_LOG = os.environ.get("PULSEGUARD_CONTRACT_LOG")  # record instead of failing (d255)
 
 
-def check_contract(response: httpx.Response) -> None:
+def check_contract(response: httpx2.Response) -> None:
     """Every answer a test gets is checked against openapi.yaml (tests/contract.py, d255)."""
     response.read()
     request = response.request

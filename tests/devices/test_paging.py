@@ -1,5 +1,7 @@
 """Cursor pagination of the device list (docs/api.md, Pagination)."""
 
+from typing import Any
+
 import pytest
 
 from tests.ward import TECHNICIAN, Ward
@@ -7,7 +9,7 @@ from tests.ward import TECHNICIAN, Ward
 pytestmark = [pytest.mark.db, pytest.mark.meta]
 
 
-def page(ward: Ward, **params: object) -> dict[str, object]:
+def page(ward: Ward, **params: Any) -> dict[str, Any]:
     response = ward.client(TECHNICIAN).get("/api/v1/devices", params=params)
     assert response.status_code == 200, response.text
     body: dict[str, object] = response.json()

@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
-from httpx import Response
+from httpx2 import Response
 
 from pulseguard.access.actor import Actor
 from pulseguard.clock import to_wire

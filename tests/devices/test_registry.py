@@ -3,7 +3,7 @@
 import hashlib
 
 import pytest
-from httpx import Response
+from httpx2 import Response
 
 from pulseguard.access.actor import Actor
 from tests.ward import NURSE_W1, PHYSICIAN_W1, TECHNICIAN, Ward

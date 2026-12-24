@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 import pytest
-from httpx import Response
+from httpx2 import Response
 
 from pulseguard.access.actor import Actor, Role
 from pulseguard.clock import to_wire

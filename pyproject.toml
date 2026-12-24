@@ -39,6 +39,7 @@ dev = [
   "hypothesis==6.173.3",  # property tests (d264)
   "robotframework==7.5.1",  # acceptance suites (d268)
   "anthropic==2.25.0",  # the same pin as the `ai` extra: types and request-shape tests of ai/
+  "httpx2==2.13.1",  # anthropic brings it, and then Starlette's TestClient uses it
 ]
 
 [tool.hatch.build.targets.wheel]

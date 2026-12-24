@@ -2,17 +2,19 @@
 REQ-ALM-08, d256)."""
 
 from datetime import timedelta
+from typing import Any
 
 import pytest
 
+from pulseguard.access.actor import Actor
 from tests.view.world import admit_w2, insert_alarm
 from tests.ward import ADMIN, NURSE_W1, NURSE_W2, PHYSICIAN_W1, TECHNICIAN, W2, Ward
 
 pytestmark = [pytest.mark.db, pytest.mark.rule("REQ-VIEW-02", "REQ-ALM-08")]
 
 
-def listed(ward: Ward, actor: object = NURSE_W1, **params: object) -> list[str]:
-    response = ward.client(actor).get("/api/v1/alarms", params=params)  # type: ignore[arg-type]
+def listed(ward: Ward, actor: Actor = NURSE_W1, **params: Any) -> list[str]:
+    response = ward.client(actor).get("/api/v1/alarms", params=params)
     assert response.status_code == 200, response.text
     return [a["id"] for a in response.json()["items"]]
 
@@ -100,7 +102,7 @@ def test_pages_follow_the_order_without_gaps_or_repeats(ward: Ward) -> None:
     seen: list[str] = []
     cursor = None
     while True:
-        params: dict[str, object] = {"limit": 3}
+        params: dict[str, Any] = {"limit": 3}
         if cursor:
             params["cursor"] = cursor
         page = ward.client(NURSE_W1).get("/api/v1/alarms", params=params).json()

@@ -3,9 +3,10 @@
 
 import random
 from datetime import datetime, timedelta
+from typing import Any
 
 import pytest
-from httpx import Response
+from httpx2 import Response
 from sqlalchemy import select
 
 from pulseguard.alarms.history import history_problems
@@ -30,7 +31,7 @@ def pulse_from(bed: Bed, minutes_after_start: int = 1) -> Pulse:
     return pulse
 
 
-def alarms_between(bed: Bed, start: datetime, end: datetime, **params: object) -> Response:
+def alarms_between(bed: Bed, start: datetime, end: datetime, **params: Any) -> Response:
     response: Response = bed.ward.client(NURSE_W1).get(
         f"/api/v1/sessions/{bed.session}/alarms",
         params={"from": to_wire(start), "to": to_wire(end)} | params,

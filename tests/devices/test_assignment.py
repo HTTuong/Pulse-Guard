@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 import pytest
-from httpx import Response
+from httpx2 import Response
 
 from pulseguard.access.actor import Actor
 from pulseguard.devices.assignments import pairings_for_monitor, session_of_device_at

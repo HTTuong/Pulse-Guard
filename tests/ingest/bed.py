@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from httpx import Response
+from httpx2 import Response
 
 from pulseguard.clock import to_wire
 from tests.factories import reading
