@@ -59,7 +59,7 @@ select = ["E", "F", "I", "B", "UP", "SIM", "S", "DTZ"]
 [tool.mypy]
 strict = true
 python_version = "3.12"
-files = ["src", "tests", "migrations", "labs", "acceptance", "perf", "qa"]
+files = ["src", "tests", "migrations", "labs", "acceptance", "perf", "qa", "ai"]
 
 [[tool.mypy.overrides]]
 # Locust and gevent carry no type information; their classes and decorators are Any to mypy,
