@@ -3,6 +3,9 @@
     python -m ai design REQ-ALM-01                    ask the configured model
     python -m ai design REQ-ALM-01 --prompt-only      write the prompt and schema to paste anywhere
     python -m ai design REQ-ALM-01 --answer a.json --model NAME    check an answer made elsewhere
+    python -m ai analyze reports/robot/output.xml     analyse each failed test of a Robot run
+    python -m ai analyze OUTPUT [--test PART] --prompt-only
+    python -m ai analyze OUTPUT --test PART --answer a.json --model NAME
     python -m ai show FILE
     python -m ai accept FILE S1 --by NAME --reason WHY [--seen-warnings]
     python -m ai reject FILE S1 --by NAME --reason WHY
@@ -15,12 +18,14 @@ import argparse
 import json
 import os
 import sys
+import xml.etree.ElementTree as ET  # noqa: S405 - only for its error type
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
-from ai import design, llm, prd, review, store
+from ai import analysis, design, llm, prd, review, store
 from ai.redact import redact
 
 REVIEWS = store.ROOT / "docs" / "ai" / "reviews"
@@ -44,9 +49,9 @@ def show(record: review.Record) -> str:
     out = [f"{record.kind} {record.subject}  [{p.provider}: {p.model}, {p.made_at}]"]
     for item in record.items:
         c = item.content
-        out.append(
-            f"\n{item.id} [{review.status(item)}] {c.get('category', '')}: {c.get('title', '')}"
-        )
+        title = c.get("title", c.get("test", ""))
+        out.append(f"\n{item.id} [{review.status(item)}] {c.get('category', '')}: {title}")
+        out += show_analysis(c) if "evidence" in c else []
         out += [f"    steps: {'; '.join(c['steps'])}"] if "steps" in c else []
         out += [f"    expected: {c['expected_result']}"] if "expected_result" in c else []
         out += [f'    source: "{c["requirement_quote"]}"'] if "requirement_quote" in c else []
@@ -55,6 +60,61 @@ def show(record: review.Record) -> str:
             out.append(f"    {item.decision.by}: {item.decision.reason}")
     out += ["", *record.notes]
     return "\n".join(out)
+
+
+def show_analysis(c: dict[str, Any]) -> list[str]:
+    out = [f"    the model's own confidence: {c['confidence']}", f"    {c['summary']}"]
+    for e in c["evidence"]:
+        out += [f"    [{e['line_id']}] {e['quote']}", f"        {e['shows']}"]
+    out += [
+        f"    NOT FOUND, removed: [{r['line_id']}] {r['quote']} ({r['why']})" for r in c["removed"]
+    ]
+    out += [f"    ruled out: {text}" for text in c["ruled_out"]]
+    out += [f"    check next: {text}" for text in c["next_checks"]]
+    out.append(f"    word rules (08/02): {c['rules_category']}")
+    return out
+
+
+def analysis_path(failure: analysis.Failure) -> Path:
+    return OUT / f"failure-{analysis.slug(failure)}.json"
+
+
+def cmd_analyze(args: argparse.Namespace) -> int:
+    failed = analysis.failures(args.output, args.logs)
+    if args.test:
+        failed = [f for f in failed if args.test.lower() in f.test.lower()]
+    if not failed:
+        print("no failed test to analyse")
+        return 0
+    if args.answer and (len(failed) != 1 or not args.model):
+        raise review.ReviewError(
+            f"--answer needs one failed test (--test) and --model; {len(failed)} test(s) match"
+        )
+    system = analysis.PROMPT.read_text(encoding="utf-8")
+    client = None if args.prompt_only or args.answer else llm.client_from_env(os.environ)
+    for failure in failed[: args.limit]:
+        if args.prompt_only:
+            name = f"analyze-{analysis.slug(failure)}"
+            print(write_prompt(name, system, analysis.user_prompt(failure), analysis.Diagnosis))
+            continue
+        path = analysis_path(failure)
+        if path.exists():
+            if any(item.decision for item in review.load(path).items):
+                raise review.ReviewError(f"{path.name} holds a decision of a person")
+            if not args.replace:
+                raise review.ReviewError(f"{path.name} exists: --replace to write over it")
+        if client is None:
+            answer = analysis.Diagnosis.model_validate_json(args.answer.read_text("utf-8"))
+            made = analysis.provenance("import", args.model, (None, None))
+            record = analysis.to_record(answer, failure, made)
+        else:
+            record = analysis.propose(client, failure)
+        review.save(record, path)
+        print(show(record))
+        print(f"\nsaved {path.relative_to(store.ROOT)}: a proposal, the test result is unchanged\n")
+    if len(failed) > args.limit:
+        print(f"{len(failed) - args.limit} more failed test(s) not analysed: --limit")
+    return 0
 
 
 def cmd_design(args: argparse.Namespace) -> int:
@@ -92,6 +152,10 @@ def cmd_show(args: argparse.Namespace) -> int:
 
 def cmd_decide(args: argparse.Namespace) -> int:
     record = review.load(args.file)
+    if record.kind == analysis.KIND:
+        for item in record.items:
+            if item.id == args.item:
+                item.warnings = analysis.check(item.content)
     if record.kind == design.KIND:  # a person may have edited the text: look at it again
         req = prd.requirement(record.subject)
         for item in record.items:
@@ -108,6 +172,8 @@ def cmd_decide(args: argparse.Namespace) -> int:
 
 def cmd_export(args: argparse.Namespace) -> int:
     record = review.load(args.file)
+    if record.kind != design.KIND:
+        raise review.ReviewError("export is for test scenarios")
     count = len(review.accepted(record))
     path = store.write_text(OUT / f"{record.subject}-accepted.md", design.stubs(record))
     print(f"{path.relative_to(store.ROOT)}: {count} accepted scenario(s)")
@@ -119,6 +185,15 @@ def parser() -> argparse.ArgumentParser:
     sub = top.add_subparsers(dest="command", required=True)
     p = sub.add_parser("design")
     p.add_argument("req")
+    p.add_argument("--prompt-only", action="store_true")
+    p.add_argument("--answer", type=Path)
+    p.add_argument("--model", default="")
+    p.add_argument("--replace", action="store_true")
+    p = sub.add_parser("analyze")
+    p.add_argument("output", type=Path)
+    p.add_argument("--logs", type=Path)
+    p.add_argument("--test", default="")
+    p.add_argument("--limit", type=int, default=5)
     p.add_argument("--prompt-only", action="store_true")
     p.add_argument("--answer", type=Path)
     p.add_argument("--model", default="")
@@ -141,6 +216,7 @@ def parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     args = parser().parse_args(argv)
     commands = {
+        "analyze": cmd_analyze,
         "design": cmd_design,
         "show": cmd_show,
         "accept": cmd_decide,
@@ -151,7 +227,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return commands[args.command](args)
     except (review.ReviewError, llm.ModelError, store.ForbiddenWrite, KeyError) as error:
         print(f"error: {error}", file=sys.stderr)
-    except (ValidationError, OSError) as error:
+    except (ValidationError, OSError, ET.ParseError) as error:
         print(f"error: {error}", file=sys.stderr)
     return 2
 

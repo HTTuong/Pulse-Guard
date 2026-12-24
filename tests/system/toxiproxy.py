@@ -26,6 +26,7 @@ from typing import Any
 
 import httpx
 
+from tests.system import evidence
 from tests.system.harness import Process, eventually, free_port
 
 # Toxic types used by the fault suites (docs/fault-injection.md); the others exist in Toxiproxy.
@@ -116,6 +117,9 @@ class Link:
         answer.raise_for_status()
         return answer
 
+    def _note(self, name: str, **fields: Any) -> None:
+        evidence.event(self.toxiproxy.process.log.parent, name, link=self.name, **fields)
+
     def add(
         self, kind: str, stream: str = DOWNSTREAM, toxicity: float = 1.0, name: str | None = None,
         **attributes: Any,
@@ -126,10 +130,12 @@ class Link:
             "name": toxic, "type": kind, "stream": stream, "toxicity": toxicity,
             "attributes": attributes,
         })  # fmt: skip
+        self._note("toxic_added", toxic=toxic, kind=kind, stream=stream, **attributes)
         return toxic
 
     def remove(self, toxic: str) -> None:
         self._call("DELETE", f"/toxics/{toxic}")
+        self._note("toxic_removed", toxic=toxic)
 
     def clear(self) -> None:
         """Remove every toxic: the link is a plain pipe again."""
@@ -142,9 +148,11 @@ class Link:
     def cut(self) -> None:
         """Close every connection and refuse new ones: a pulled cable."""
         self._call("POST", "", json={"enabled": False})
+        self._note("link_cut")
 
     def restore(self) -> None:
         self._call("POST", "", json={"enabled": True})
+        self._note("link_restored")
 
 
 def describe() -> str:

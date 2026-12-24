@@ -29,6 +29,8 @@ import httpx
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
+from tests.system import evidence
+
 ROOT = Path(__file__).resolve().parents[2]
 PASSWORD = "a long fake password for system tests"
 JWT_SECRET = "system-test-only-secret-not-for-production-01234"
@@ -84,6 +86,7 @@ class Process:
             self.popen = subprocess.Popen(  # noqa: S603 - our own module, fixed arguments
                 self.args, stdout=out, stderr=log, env=self.env, cwd=ROOT
             )
+        evidence.event(self.log.parent, "process_started", process=self.name, start=self.starts)
         return self
 
     @property
@@ -94,6 +97,7 @@ class Process:
         """SIGTERM, as a service manager would; SIGKILL if it does not end."""
         if self.alive:
             assert self.popen is not None
+            evidence.event(self.log.parent, "process_stop_asked", process=self.name)
             self.popen.terminate()
             try:
                 self.popen.wait(timeout)
@@ -104,6 +108,7 @@ class Process:
         """SIGKILL: no cleanup runs, as when the power goes."""
         if self.alive:
             assert self.popen is not None
+            evidence.event(self.log.parent, "process_killed", process=self.name)
             self.popen.send_signal(signal.SIGKILL)
             self.popen.wait(10)
 

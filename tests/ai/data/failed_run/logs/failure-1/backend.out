@@ -1,0 +1,12 @@
+INFO:     127.0.0.1:54344 - "GET /api/v1/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54356 - "POST /api/v1/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54372 - "POST /api/v1/users HTTP/1.1" 201 Created
+INFO:     127.0.0.1:54374 - "POST /api/v1/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54380 - "POST /api/v1/users HTTP/1.1" 201 Created
+INFO:     127.0.0.1:54394 - "POST /api/v1/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54402 - "POST /api/v1/devices HTTP/1.1" 201 Created
+INFO:     127.0.0.1:54406 - "POST /api/v1/devices HTTP/1.1" 201 Created
+INFO:     127.0.0.1:54420 - "POST /api/v1/patients HTTP/1.1" 201 Created
+INFO:     127.0.0.1:54432 - "GET /api/v1/units HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54444 - "POST /api/v1/sessions HTTP/1.1" 201 Created
+INFO:     127.0.0.1:54458 - "POST /api/v1/sessions/ae5c8897-287f-43e8-8aa0-50b7bf92ce77/devices HTTP/1.1" 201 Created

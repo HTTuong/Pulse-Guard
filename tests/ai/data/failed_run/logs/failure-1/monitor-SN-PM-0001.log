@@ -1,0 +1,97 @@
+{"ts": "2026-12-24T09:40:59.115+00:00", "level": "INFO", "event": "listening", "host": "127.0.0.1", "port": 47483, "monitor": "SN-PM-0001"}
+{"ts": "2026-12-24T09:40:59.270+00:00", "level": "INFO", "event": "connection_open", "peer": "('127.0.0.1', 56990)"}
+{"ts": "2026-12-24T09:40:59.270+00:00", "level": "INFO", "event": "hello", "device": "SN-PO-0001", "device_type": "PULSE_OXIMETER", "version": 1}
+{"ts": "2026-12-24T09:40:59.271+00:00", "level": "INFO", "event": "paired", "device": "SN-PO-0001", "pairing": "SN-PO-0001@SN-PM-0001"}
+{"ts": "2026-12-24T09:40:59.271+00:00", "level": "INFO", "event": "status_event", "device": "SN-PO-0001", "type": "SENSOR_BACK", "reason": null, "event_seq": 1}
+{"ts": "2026-12-24T09:41:00.139+00:00", "level": "INFO", "event": "forwarded", "readings": 0, "duplicates": 0, "refused": 0, "events": 1}
+{"ts": "2026-12-24T09:41:00.272+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 1, "result": "STORED"}
+{"ts": "2026-12-24T09:41:00.273+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 2, "result": "STORED"}
+{"ts": "2026-12-24T09:41:01.165+00:00", "level": "INFO", "event": "forwarded", "readings": 2, "duplicates": 0, "refused": 0, "events": 0}
+{"ts": "2026-12-24T09:41:01.274+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 3, "result": "STORED"}
+{"ts": "2026-12-24T09:41:01.275+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 4, "result": "STORED"}
+{"ts": "2026-12-24T09:41:02.184+00:00", "level": "INFO", "event": "forwarded", "readings": 2, "duplicates": 0, "refused": 0, "events": 0}
+{"ts": "2026-12-24T09:41:02.276+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 5, "result": "STORED"}
+{"ts": "2026-12-24T09:41:02.277+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 6, "result": "STORED"}
+{"ts": "2026-12-24T09:41:03.213+00:00", "level": "INFO", "event": "forwarded", "readings": 2, "duplicates": 0, "refused": 0, "events": 0}
+{"ts": "2026-12-24T09:41:03.278+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 7, "result": "STORED"}
+{"ts": "2026-12-24T09:41:03.279+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 8, "result": "STORED"}
+{"ts": "2026-12-24T09:41:04.132+00:00", "level": "WARNING", "event": "pairings_failed", "error": "ConnectError"}
+{"ts": "2026-12-24T09:41:04.216+00:00", "level": "WARNING", "event": "forward_failed", "error": "ConnectError", "readings": 2, "events": 0}
+{"ts": "2026-12-24T09:41:04.216+00:00", "level": "INFO", "event": "forward_retry_in", "seconds": 0.923}
+{"ts": "2026-12-24T09:41:04.280+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 9, "result": "STORED"}
+{"ts": "2026-12-24T09:41:04.280+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 10, "result": "STORED"}
+{"ts": "2026-12-24T09:41:05.142+00:00", "level": "WARNING", "event": "forward_failed", "error": "ConnectError", "readings": 2, "events": 0}
+{"ts": "2026-12-24T09:41:05.142+00:00", "level": "INFO", "event": "forward_retry_in", "seconds": 2.06}
+{"ts": "2026-12-24T09:41:05.282+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 11, "result": "STORED"}
+{"ts": "2026-12-24T09:41:05.283+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 12, "result": "STORED"}
+{"ts": "2026-12-24T09:41:06.284+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 13, "result": "STORED"}
+{"ts": "2026-12-24T09:41:06.284+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 14, "result": "STORED"}
+{"ts": "2026-12-24T09:41:07.226+00:00", "level": "WARNING", "event": "forward_failed", "error": "ConnectError", "readings": 4, "events": 0}
+{"ts": "2026-12-24T09:41:07.226+00:00", "level": "INFO", "event": "forward_retry_in", "seconds": 4.187}
+{"ts": "2026-12-24T09:41:07.290+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 15, "result": "STORED"}
+{"ts": "2026-12-24T09:41:07.290+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 16, "result": "STORED"}
+{"ts": "2026-12-24T09:41:08.291+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 17, "result": "STORED"}
+{"ts": "2026-12-24T09:41:08.292+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 18, "result": "STORED"}
+{"ts": "2026-12-24T09:41:09.134+00:00", "level": "WARNING", "event": "pairings_failed", "error": "ConnectError"}
+{"ts": "2026-12-24T09:41:09.293+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 19, "result": "STORED"}
+{"ts": "2026-12-24T09:41:09.294+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 20, "result": "STORED"}
+{"ts": "2026-12-24T09:41:10.295+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 21, "result": "STORED"}
+{"ts": "2026-12-24T09:41:10.295+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 22, "result": "STORED"}
+{"ts": "2026-12-24T09:41:11.299+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 23, "result": "STORED"}
+{"ts": "2026-12-24T09:41:11.300+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 24, "result": "STORED"}
+{"ts": "2026-12-24T09:41:11.417+00:00", "level": "WARNING", "event": "forward_failed", "error": "ConnectError", "readings": 10, "events": 0}
+{"ts": "2026-12-24T09:41:11.417+00:00", "level": "INFO", "event": "forward_retry_in", "seconds": 7.792}
+{"ts": "2026-12-24T09:41:12.301+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 25, "result": "STORED"}
+{"ts": "2026-12-24T09:41:12.301+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 26, "result": "STORED"}
+{"ts": "2026-12-24T09:41:13.303+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 27, "result": "STORED"}
+{"ts": "2026-12-24T09:41:13.303+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 28, "result": "STORED"}
+{"ts": "2026-12-24T09:41:14.137+00:00", "level": "WARNING", "event": "pairings_failed", "error": "ConnectError"}
+{"ts": "2026-12-24T09:41:14.304+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 29, "result": "STORED"}
+{"ts": "2026-12-24T09:41:14.305+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 30, "result": "STORED"}
+{"ts": "2026-12-24T09:41:15.306+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 31, "result": "STORED"}
+{"ts": "2026-12-24T09:41:15.307+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 32, "result": "STORED"}
+{"ts": "2026-12-24T09:41:16.308+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 33, "result": "STORED"}
+{"ts": "2026-12-24T09:41:16.309+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 34, "result": "STORED"}
+{"ts": "2026-12-24T09:41:17.311+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 35, "result": "STORED"}
+{"ts": "2026-12-24T09:41:17.312+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 36, "result": "STORED"}
+{"ts": "2026-12-24T09:41:18.315+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 37, "result": "STORED"}
+{"ts": "2026-12-24T09:41:18.315+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 38, "result": "STORED"}
+{"ts": "2026-12-24T09:41:19.142+00:00", "level": "WARNING", "event": "pairings_failed", "error": "ConnectError"}
+{"ts": "2026-12-24T09:41:19.215+00:00", "level": "WARNING", "event": "forward_failed", "error": "ConnectError", "readings": 14, "events": 0}
+{"ts": "2026-12-24T09:41:19.215+00:00", "level": "INFO", "event": "forward_retry_in", "seconds": 17.022}
+{"ts": "2026-12-24T09:41:19.316+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 39, "result": "STORED"}
+{"ts": "2026-12-24T09:41:19.317+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 40, "result": "STORED"}
+{"ts": "2026-12-24T09:41:20.318+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 41, "result": "STORED"}
+{"ts": "2026-12-24T09:41:20.318+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 42, "result": "STORED"}
+{"ts": "2026-12-24T09:41:21.319+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 43, "result": "STORED"}
+{"ts": "2026-12-24T09:41:21.320+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 44, "result": "STORED"}
+{"ts": "2026-12-24T09:41:22.321+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 45, "result": "STORED"}
+{"ts": "2026-12-24T09:41:22.322+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 46, "result": "STORED"}
+{"ts": "2026-12-24T09:41:23.323+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 47, "result": "STORED"}
+{"ts": "2026-12-24T09:41:23.323+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 48, "result": "STORED"}
+{"ts": "2026-12-24T09:41:24.145+00:00", "level": "WARNING", "event": "pairings_failed", "error": "ConnectError"}
+{"ts": "2026-12-24T09:41:24.326+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 49, "result": "STORED"}
+{"ts": "2026-12-24T09:41:24.327+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 50, "result": "STORED"}
+{"ts": "2026-12-24T09:41:25.328+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 51, "result": "STORED"}
+{"ts": "2026-12-24T09:41:25.328+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 52, "result": "STORED"}
+{"ts": "2026-12-24T09:41:26.333+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 53, "result": "STORED"}
+{"ts": "2026-12-24T09:41:26.334+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 54, "result": "STORED"}
+{"ts": "2026-12-24T09:41:27.334+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 55, "result": "STORED"}
+{"ts": "2026-12-24T09:41:27.335+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 56, "result": "STORED"}
+{"ts": "2026-12-24T09:41:28.353+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 57, "result": "STORED"}
+{"ts": "2026-12-24T09:41:28.353+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 58, "result": "STORED"}
+{"ts": "2026-12-24T09:41:29.354+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 59, "result": "STORED"}
+{"ts": "2026-12-24T09:41:29.355+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 60, "result": "STORED"}
+{"ts": "2026-12-24T09:41:30.358+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 61, "result": "STORED"}
+{"ts": "2026-12-24T09:41:30.358+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 62, "result": "STORED"}
+{"ts": "2026-12-24T09:41:31.359+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 63, "result": "STORED"}
+{"ts": "2026-12-24T09:41:31.359+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 64, "result": "STORED"}
+{"ts": "2026-12-24T09:41:32.360+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 65, "result": "STORED"}
+{"ts": "2026-12-24T09:41:32.361+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 66, "result": "STORED"}
+{"ts": "2026-12-24T09:41:33.362+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 67, "result": "STORED"}
+{"ts": "2026-12-24T09:41:33.363+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 68, "result": "STORED"}
+{"ts": "2026-12-24T09:41:34.364+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 69, "result": "STORED"}
+{"ts": "2026-12-24T09:41:34.364+00:00", "level": "INFO", "event": "measurement", "device": "SN-PO-0001", "seq": 70, "result": "STORED"}
+{"ts": "2026-12-24T09:41:34.377+00:00", "level": "INFO", "event": "status_event", "device": "SN-PO-0001", "type": "SENSOR_LOST", "reason": "DISCONNECTED", "event_seq": 2}
+{"ts": "2026-12-24T09:41:34.377+00:00", "level": "INFO", "event": "connection_closed", "peer": "('127.0.0.1', 56990)", "device": "SN-PO-0001", "reason": "peer_closed"}
+{"ts": "2026-12-24T09:41:36.292+00:00", "level": "INFO", "event": "forwarded", "readings": 32, "duplicates": 0, "refused": 0, "events": 1}

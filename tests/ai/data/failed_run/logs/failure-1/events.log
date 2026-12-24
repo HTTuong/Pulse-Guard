@@ -1,0 +1,7 @@
+{"ts": "2026-12-24T09:40:57.435+00:00", "event": "process_started", "process": "backend", "start": 1}
+{"ts": "2026-12-24T09:40:58.707+00:00", "event": "process_started", "process": "toxiproxy", "start": 1}
+{"ts": "2026-12-24T09:40:58.958+00:00", "event": "process_started", "process": "monitor-SN-PM-0001", "start": 1}
+{"ts": "2026-12-24T09:40:59.199+00:00", "event": "process_started", "process": "sensor-SN-PO-0001-1", "start": 1}
+{"ts": "2026-12-24T09:41:03.222+00:00", "event": "link_cut", "link": "backend-SN-PM-0001"}
+{"ts": "2026-12-24T09:41:28.234+00:00", "event": "link_restored", "link": "backend-SN-PM-0001"}
+{"ts": "2026-12-24T09:42:14.553+00:00", "event": "process_killed", "process": "monitor-SN-PM-0001"}

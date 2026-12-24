@@ -1,0 +1,5 @@
+{
+ "test": "06 Network Faults.A cut link between the monitor and the backend is waited out with every reading kept",
+ "start": "2026-12-24T09:40:58.392816+00:00",
+ "end": "2026-12-24T09:42:14.556719+00:00"
+}

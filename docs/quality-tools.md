@@ -70,7 +70,7 @@ rather than hidden by retries.
 |---|---|---|
 | `python -m qa classify <junit>` after unit / api / protocol / system | the stage failed | writes the class of each failed test into the GitHub step summary |
 | `robot --rerunfailed` + `qa classify` + `qa judge` after Robot | **Robot** failed (not when an earlier pytest step stopped the job: then there is no `output.xml`) | the failed acceptance tests run once more; the summary says flaky or failing every time |
-| upload `robot-acceptance` | always | now holds `reports/robot` and `reports/robot-rerun` |
+| upload `robot-acceptance` | always | now holds `reports/robot` and `reports/robot-rerun`, with the process logs of each failed test in their `logs/` (13/02, [ai-integration.md](ai-integration.md)) |
 
 None of these steps can make a green job red: they run only after a failure and end with
 `|| true`, so the job stays as red as the tests made it, never redder.

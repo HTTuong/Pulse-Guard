@@ -1,0 +1,3 @@
+{"ts": "2026-12-24T09:40:59.271+00:00", "level": "INFO", "event": "hello_acked", "device": "SN-PO-0001", "version": 1}
+{"ts": "2026-12-24T09:40:59.271+00:00", "level": "INFO", "event": "paired", "device": "SN-PO-0001", "pairing": "SN-PO-0001@SN-PM-0001"}
+{"ts": "2026-12-24T09:41:34.375+00:00", "level": "INFO", "event": "disconnected", "device": "SN-PO-0001", "reason": "stopped"}

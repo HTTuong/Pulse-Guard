@@ -33,6 +33,7 @@ flowchart LR
 | have its output used before review | `review.accepted()` returns only what a person accepted | `test_a_proposal_counts_for_nothing_until_a_person_accepts_it` |
 | keep an approval after the content changed | the decision is bound to a fingerprint | `test_editing_a_proposal_after_the_decision_makes_it_a_proposal_again` |
 | approve itself | model and script names are refused as reviewer | `test_the_model_or_a_script_cannot_sign_off_its_own_proposal` |
+| state a cause that no log line shows | a quote that is not in the cited line is removed; a class with no quote left becomes `UNCLASSIFIED` | `test_a_quote_that_cannot_be_found_is_taken_out_and_said`, `test_a_class_without_one_real_quote_is_unclassified` |
 | receive credentials | patterns are redacted before a text is sent | `test_secrets_and_addresses_are_taken_out_before_a_text_can_be_sent` |
 
 It may: propose scenarios, propose a failure class and where to look, quote logs, list what it
@@ -86,6 +87,48 @@ blind trial: the author had seen the product. All eight scenarios are still prop
 it. It also asks two questions the requirement does not answer (the exact 5 s edge; whether time
 in the medium band counts towards the high one).
 
+## Failure analysis (lesson 13/02)
+
+```
+python -m ai analyze reports/robot/output.xml                  # every failed test (--limit 5)
+python -m ai analyze reports/robot/output.xml --test "cut link" --prompt-only
+python -m ai analyze reports/robot/output.xml --test "cut link" --answer a.json --model NAME
+python -m ai accept reports/ai/failure-....json F1 --by "Your Name" --reason "..."
+```
+
+The model is configured as for test design. Exit code 0 means the analysis was written, whatever
+class it says.
+
+**Where the input comes from.** The suite's logs lived in a temporary folder that was deleted with
+it. Now, when a Robot test fails, `acceptance/` copies them to `<output dir>/logs/failure-N/` with
+the start and end of the test (`tests/system/evidence.py`); CI uploads them with the reports. For a
+run downloaded from CI, unpack the artifact and point the command at its `output.xml`.
+
+| Input | From | Sent |
+|---|---|---|
+| Robot report | `output.xml` | failure message, keywords down to the one that failed, its messages; the text of the requirements the test names |
+| application log | `monitor-*.log`, `backend.log`, `backend.out` | lines of the time of the test; from the access log (no times) only errors and 4xx/5xx |
+| device log | `sensor-*.log`, `sensor-*.out` | the same, and the simulator's closing count |
+| network events | `events.log`, `toxiproxy.out` | every link cut, slowed or restored and every process started, stopped or killed; Toxiproxy's own lines without debug and trace |
+
+Every line is redacted and keeps its file and line number (`monitor-SN-PM-0001.log:97`). Long runs
+of the same event keep their first and last lines, and about 30 000 characters are shared between
+network, application and device so that a talkative log cannot push the others out. What was left
+out is listed, for the model and for the reader.
+
+**Output.** A class of the five from [quality-tools.md](quality-tools.md) or `UNCLASSIFIED`, the
+model's own confidence, a summary, the evidence (`file:line`, the quote, what it shows), what was
+ruled out and what to check next. Beside it stands the class of the word rules of 08/02, and a
+warning when the two differ. The checks prove that a quoted line exists. They do not prove that it
+shows what the model says it shows: that is the reader's work.
+
+**One real failure** (`tests/ai/data/failed_run/`): the cut-link test FI-07, run once with a defect
+put into the monitor on purpose (buffered readings dropped when a forward failed). The report says
+only "found 19 of 35" and the word rules say `UNCLASSIFIED`. The logs show that the sensor had 70
+readings acknowledged, that the failed batches held only 2 to 14 readings each, and that one batch
+of 32 was forwarded after the cut. The `answer.json` next to it was written by hand to test the
+command; no model was called, so there is no result yet about how well a model finds this.
+
 ## Ways it can go wrong
 
 | Failure | What limits it | What is left |
@@ -102,4 +145,6 @@ in the medium band counts towards the high one).
 - No measured quality yet. A *golden set* (failures with a known cause, requirements with a
   reviewed scenario list) and the share the model gets right are the next step, and until then
   nothing here is evidence that the suggestions are good.
-- Nothing runs in CI.
+- No model has been run on a failure or a requirement yet.
+- Nothing of `ai/` runs in CI. Logs are kept for Robot failures only, not for failed pytest system
+  tests.

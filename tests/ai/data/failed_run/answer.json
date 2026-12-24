@@ -1,0 +1,35 @@
+{
+  "category": "PRODUCT_DEFECT",
+  "confidence": "medium",
+  "summary": "The sensor had 70 readings stored by the monitor. While the backend link was cut the monitor's forwards failed, and after the link came back one forward carried only 32 readings. Readings measured during the cut are not in any later forward, so they seem to have left the buffer without reaching the backend, against REQ-CON-03.",
+  "evidence": [
+    {
+      "line_id": "sensor-SN-PO-0001-1.out:1",
+      "quote": "\"answers\":{\"STORED\":70},\"refused\":[],\"dropped\":0",
+      "shows": "The sensor lost nothing: the monitor acknowledged all 70 readings as stored."
+    },
+    {
+      "line_id": "events.log:5",
+      "quote": "\"event\": \"link_cut\", \"link\": \"backend-SN-PM-0001\"",
+      "shows": "The test cut the backend link on purpose."
+    },
+    {
+      "line_id": "monitor-SN-PM-0001.log:60",
+      "quote": "\"event\": \"forward_failed\", \"error\": \"ConnectError\", \"readings\": 14",
+      "shows": "The failed batches held 2, 2, 4, 10 and 14 readings, each only what came since the one before, so earlier ones were gone."
+    },
+    {
+      "line_id": "monitor-SN-PM-0001.log:97",
+      "quote": "\"event\": \"forwarded\", \"readings\": 32, \"duplicates\": 0",
+      "shows": "After the cut one batch of 32 was forwarded."
+    }
+  ],
+  "ruled_out": [
+    "INFRASTRUCTURE: the ConnectError lines fall inside the cut the test made itself.",
+    "TIMING: the monitor forwarded after the link came back and the count still did not rise."
+  ],
+  "next_checks": [
+    "Read how the monitor marks readings as forwarded when a request fails.",
+    "Compare the sequence numbers stored by the backend with 1 to 70."
+  ]
+}

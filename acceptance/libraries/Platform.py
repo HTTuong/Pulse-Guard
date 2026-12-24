@@ -6,13 +6,17 @@ MonitorLibrary.
 """
 
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import httpx
 from robot.api import SkipExecution, logger
 from robot.api.deco import keyword, library
+from robot.libraries.BuiltIn import BuiltIn
 
 from acceptance.libraries import state
+from tests.system import evidence
 from tests.system.harness import System
 from tests.system.toxiproxy import ToxiproxyMissing
 
@@ -26,10 +30,25 @@ class Platform:
         self.ROBOT_LIBRARY_LISTENER = self  # Robot calls start_test and end_test below
 
     def start_test(self, data: object, result: object) -> None:
+        self._test_started = datetime.now(UTC)
         state.begin_test()
 
-    def end_test(self, data: object, result: object) -> None:
+    def end_test(self, data: object, result: Any) -> None:
         state.end_test()
+        if result.status == "FAIL" and self._workdir is not None:
+            self._keep_the_logs(result.full_name)
+
+    def _keep_the_logs(self, test: str) -> None:
+        """Before the suite's folder is deleted. A problem here must not change any result."""
+        assert self._workdir is not None
+        try:
+            out = Path(str(BuiltIn().get_variable_value("${OUTPUT DIR}"))) / "logs"
+            folder = evidence.save(
+                Path(self._workdir.name), out, test, self._test_started, datetime.now(UTC)
+            )
+            logger.info(f"logs of this failure: {folder}")
+        except OSError as problem:
+            logger.warn(f"the logs of the failed test could not be kept: {problem}")
 
     @keyword("Start PulseGuard")
     def start_pulseguard(self, admin_url: str, database_proxy: bool = False) -> None:
